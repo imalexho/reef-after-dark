@@ -2303,14 +2303,6 @@ const clock=new THREE.Clock();
 let infoT=0;
 function animate(){
   requestAnimationFrame(animate);
-  try{__frame();}catch(e){
-    if(!window.__errShown){window.__errShown=true;
-      const d=document.createElement('div');d.id='dbgerr';
-      d.textContent='FRAMEERR: '+(e&&e.stack?e.stack.slice(0,800):String(e));
-      document.body.appendChild(d);}
-  }
-}
-function __frame(){
   const dt=Math.min(clock.getDelta(),0.05);
   clockT.t+=dt;
   causticUni.uTime.value+=dt;
@@ -2328,35 +2320,9 @@ function __frame(){
   infoT-=dt;
   if(infoT<=0){infoT=0.25;if(selected)updateInfoBeh();}
   controls.update();
-  composer.render();
-  if(!window.__probeDone&&clockT.t>1.5){
-    window.__probeDone=true;
-    const gl=renderer.getContext();
-    const px=new Uint8Array(4);
-    const pts=[[640,300],[640,500],[400,550],[900,650],[640,750]];
-    const res=pts.map(q=>{gl.readPixels(q[0],gl.drawingBufferHeight-q[1],1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);return `${q[0]},${q[1]}:(${px[0]},${px[1]},${px[2]})`;});
-    const d=document.createElement('div');d.id='dbg';
-    d.textContent='DBG '+JSON.stringify({sun:sun.intensity,moon:moon.intensity,hemi:hemi.intensity,amb:amb.intensity,nightMix:nightMix,nightRaw:night.raw,target:night.target,expo:renderer.toneMappingExposure,cam:[camera.position.x.toFixed(1),camera.position.y.toFixed(1),camera.position.z.toFixed(1)],bloom:bloom.strength,px:res});
-    document.body.appendChild(d);
-  }
+  renderer.render(scene,camera);
 }
 animate();
 </script>
 </body>
-</html><script>
-window.__logs=[];
-window.addEventListener('error',e=>{window.__logs.push('WINERR: '+e.message+' @'+e.lineno);});
-window.addEventListener('unhandledrejection',e=>{window.__logs.push('REJ: '+e.reason);});
-(function(){const oe=console.error.bind(console);console.error=(...a)=>{window.__logs.push('CONSOLE.ERROR: '+a.map(String).join(' ').slice(0,300));oe(...a);};})();
-setTimeout(()=>{
-  const cv=document.querySelector('canvas');
-  const d=document.createElement('div');d.id='dbg';
-  try{
-    const gl=cv.getContext('webgl2')||cv.getContext('webgl');
-    const pts=[[640,400],[400,500],[640,700],[200,300],[640,100]];
-    const res=pts.map(p=>{const px=new Uint8Array(4);gl.readPixels(p[0],gl.drawingBufferHeight-p[1],1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);return `${p[0]},${p[1]}:(${px[0]},${px[1]},${px[2]},${px[3]})`;});
-    d.textContent='DBGCanvas='+cv.width+'x'+cv.height+' ctxLost='+(gl?gl.isContextLost():'NOGL')+' pixels='+res.join(' ')+' logs='+JSON.stringify(window.__logs);
-  }catch(e){d.textContent='DBGERR '+e.message+' logs='+JSON.stringify(window.__logs);}
-  document.body.appendChild(d);
-},4000);
-</script>
+</html>
