@@ -123,6 +123,7 @@ const composer=new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene,camera));
 const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.35,0.65,0.82);
 composer.addPass(bloom);
+composer.addPass(new OutputPass());
 
 // ---------- lights ----------
 const sun=new THREE.DirectionalLight(0xfff1d6,3.4);
@@ -186,14 +187,12 @@ const caustics=new THREE.Mesh(sandGeo,new THREE.ShaderMaterial({
   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
   fragmentShader:
     'uniform float uTime,uStr;uniform vec3 uCol;varying vec2 vUv;'+
-    'float caus(vec2 p,float t){vec2 i=p;float c=1.0;float k=0.006;'+
-    'for(int n=0;n<3;n++){float tt=t*(1.0-3.5/float(n+1));'+
-    'i=p+vec2(cos(tt-i.x)+sin(tt+i.y),sin(tt-i.y)+cos(tt+i.x));'+
-    'c+=1.0/length(vec2(p.x/(sin(i.x+tt)/k),p.y/(cos(i.y+tt)/k)));}'+
-    'c/=3.0;c=1.17-pow(c,1.4);return pow(abs(c),7.0);'+
-    '}void main(){vec2 p=(vUv-0.5)*vec2(9.0,6.0);'+
-    'float c=caus(p,uTime*0.55)+0.6*caus(p*1.7+3.1,uTime*0.4);'+
-    'float a=c*uStr;gl_FragColor=vec4(uCol*a,a*0.9);}'
+    'float web(vec2 p,float t){vec2 w=p+vec2(sin(p.y*1.9+t*0.9),cos(p.x*1.6-t*0.7))*0.45;'+
+    'float v=sin(w.x*2.2+t*0.5)+sin(w.y*2.4-t*0.4)+sin((w.x+w.y)*1.5+t*0.25);'+
+    'float r=clamp(1.0-abs(v)*0.45,0.0,1.0);return r*r*r;}'+
+    'void main(){vec2 p=(vUv-0.5)*vec2(9.0,6.0);'+
+    'float c=web(p,uTime*0.55)*0.75+web(p*1.7+3.1,uTime*0.4)*0.45;'+
+    'c=clamp(c*uStr,0.0,1.25);gl_FragColor=vec4(uCol*c,c*0.55);}'
 }));
 caustics.position.y=0.03; caustics.userData.noPick=true; scene.add(caustics);
 
@@ -316,9 +315,9 @@ const fluorescent=[]; // {mat,max}
 let yellowMat=null, yellowBase=null;
 function setLights(on){
   lightsOn=on;
-  night.target=on?1:0;
+  night.target=on?0:1;
   const b=document.getElementById('btnLight');
-  b.innerHTML=on?'&#9789; Lights: OFF':'&#9728; Lights: ON';
+  b.innerHTML=on?'&#9728; Lights: ON':'&#9789; Lights: OFF';
   b.classList.toggle('night',!on);
   for(const c of creatures){ c.pending=night.target; c.switchAt=clockT.t+Math.random()*4; }
   saveLayout();
@@ -2294,6 +2293,7 @@ if(!loadSaved())defaultTank();
 night.raw=night.target=0;nightMix=0;lightsOn=true;
 updateEnv(0);
 document.getElementById('btnLight').innerHTML='&#9728; Lights: ON';
+setTimeout(()=>{setLights(false);for(let i=0;i<120;i++)tickNight(0.05);composer.render();},3000);
 document.getElementById('btnLight').classList.remove('night');
 window.__reefBooted=true;
 
