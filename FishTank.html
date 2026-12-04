@@ -155,6 +155,64 @@ const roomFloor=new THREE.Mesh(new THREE.CircleGeometry(180,36),new THREE.MeshSt
 roomFloor.rotation.x=-Math.PI/2; roomFloor.position.y=-0.65;
 roomFloor.userData.noPick=true; scene.add(roomFloor);
 
+// ---------- room walls (so the tank sits in a space, not a void) ----------
+const wallMat=new THREE.MeshStandardMaterial({color:0x18202c,roughness:0.95});
+const backWall=new THREE.Mesh(new THREE.PlaneGeometry(320,130),wallMat);
+backWall.position.set(0,44,-42); backWall.userData.noPick=true; scene.add(backWall);
+const sideWall=new THREE.Mesh(new THREE.PlaneGeometry(200,130),wallMat);
+sideWall.rotation.y=Math.PI/2; sideWall.position.set(-58,44,0);
+sideWall.userData.noPick=true; scene.add(sideWall);
+
+// ---------- cabinet stand under the tank ----------
+const ROOM_BOX=new THREE.BoxGeometry(1,1,1);
+{
+  const cabMat=new THREE.MeshStandardMaterial({color:0x241a12,roughness:0.65});
+  const cab=new THREE.Mesh(ROOM_BOX,cabMat);
+  cab.scale.set(TANK.w+1.6,3.35,TANK.d+1.4);
+  cab.position.y=-0.65+3.35/2;
+  cab.receiveShadow=true; cab.userData.noPick=true; scene.add(cab);
+  const lipMat=new THREE.MeshStandardMaterial({color:0x0c0d10,roughness:0.5});
+  const lip=new THREE.Mesh(ROOM_BOX,lipMat);
+  lip.scale.set(TANK.w+2.0,0.28,TANK.d+1.8);
+  lip.position.y=-0.14; lip.userData.noPick=true; scene.add(lip);
+  const base=new THREE.Mesh(ROOM_BOX,lipMat);
+  base.scale.set(TANK.w+0.9,0.5,TANK.d+0.7);
+  base.position.y=-0.42; base.userData.noPick=true; scene.add(base);
+  // door seam lines on the cabinet front
+  const seamMat=new THREE.MeshStandardMaterial({color:0x0a0a0c,roughness:0.8});
+  for(const dx of[-(TANK.w+1.6)/4,(TANK.w+1.6)/4]){
+    const seam=new THREE.Mesh(ROOM_BOX,seamMat);
+    seam.scale.set(0.05,2.6,0.02);
+    seam.position.set(dx,1.0,(TANK.d+1.4)/2+0.011);
+    seam.userData.noPick=true; scene.add(seam);
+  }
+}
+
+// ---------- light hood + lamp bars above the water ----------
+const lampMat=new THREE.MeshStandardMaterial({color:0x22262c,emissive:0xdff2ff,emissiveIntensity:2.4,roughness:0.4});
+{
+  const hoodMat=new THREE.MeshStandardMaterial({color:0x15181d,roughness:0.45,metalness:0.35});
+  const hood=new THREE.Mesh(ROOM_BOX,hoodMat);
+  hood.scale.set(TANK.w+0.9,1.0,TANK.d+0.9);
+  hood.position.y=TANK.h+0.5; hood.userData.noPick=true; scene.add(hood);
+  const cap=new THREE.Mesh(ROOM_BOX,hoodMat);
+  cap.scale.set(TANK.w-3,0.5,TANK.d-4.5);
+  cap.position.y=TANK.h+1.2; cap.userData.noPick=true; scene.add(cap);
+  for(const dz of[-3.1,3.1]){
+    const bar=new THREE.Mesh(ROOM_BOX,lampMat);
+    bar.scale.set(TANK.w-4.5,0.16,0.75);
+    bar.position.set(0,TANK.h-0.06,dz);
+    bar.userData.noPick=true; scene.add(bar);
+  }
+  // two spotlights hanging from the hood (actual aquarium fixture)
+  for(const dx of[-6,6]){
+    const sp=new THREE.SpotLight(0xeaf6ff,220,26,0.62,0.55,1.6);
+    sp.position.set(dx,TANK.h-0.1,0);
+    sp.target.position.set(dx*0.55,0,0);
+    scene.add(sp,sp.target);
+  }
+}
+
 // ---------- tank glass ----------
 const glassMat=new THREE.MeshPhysicalMaterial({color:0x9fd8ea,transparent:true,opacity:0.10,roughness:0.08,metalness:0,side:THREE.DoubleSide,depthWrite:false});
 function glassWall(w,h,px,py,pz,ry){
@@ -245,14 +303,57 @@ const surf=new THREE.Mesh(surfGeo,new THREE.ShaderMaterial({
 }));
 surf.position.y=TANK.waterY; surf.userData.noPick=true; scene.add(surf);
 
-// ---------- god rays ----------
-const rayMat=new THREE.MeshBasicMaterial({color:0xbfe8ff,transparent:true,opacity:0.05,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
-const godrays=[];
-[[-7,-2,0.16],[0,3,-0.1],[6,-3,0.2],[10,2,-0.14],[-11,3,0.1]].forEach(r=>{
-  const m=new THREE.Mesh(new THREE.CylinderGeometry(0.5,3.2,13,10,1,true),rayMat);
-  m.position.set(r[0],TANK.h-5.6,r[1]); m.rotation.z=r[2];
-  m.userData.noPick=true; scene.add(m); godrays.push(m);
+// ---------- hood light shafts (soft, anchored under the fixture) ----------
+const shaftTex=canvasTex(64,256,(g,w,h)=>{
+  const gr=g.createLinearGradient(0,0,0,h);
+  gr.addColorStop(0,'rgba(255,255,255,0.85)');
+  gr.addColorStop(0.45,'rgba(255,255,255,0.28)');
+  gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr; g.fillRect(0,0,w,h);
+  g.globalCompositeOperation='destination-in';
+  const gr2=g.createLinearGradient(0,0,w,0);
+  gr2.addColorStop(0,'rgba(0,0,0,0)');
+  gr2.addColorStop(0.28,'rgba(0,0,0,1)');
+  gr2.addColorStop(0.72,'rgba(0,0,0,1)');
+  gr2.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=gr2; g.fillRect(0,0,w,h);
 });
+const rayMat=new THREE.MeshBasicMaterial({map:shaftTex,color:0xbfe8ff,transparent:true,opacity:0.32,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+const godrays=[];
+{
+  const shaftGeo=new THREE.PlaneGeometry(2.6,11.2);
+  [[-7,-2,0.10],[0,3,-0.06],[6,-3,0.14],[10,2,-0.08],[-11,3,0.08],[3,-5,-0.12]].forEach((r,i)=>{
+    const gp=new THREE.Group();
+    for(const ry of[0,Math.PI/2]){
+      const m=new THREE.Mesh(shaftGeo,rayMat);
+      m.rotation.y=ry; m.rotation.z=r[2];
+      gp.add(m);
+    }
+    gp.position.set(r[0],TANK.waterY-5.8,r[1]);
+    gp.userData.noPick=true; gp.userData.ph=i*1.7;
+    scene.add(gp); godrays.push(gp);
+  });
+}
+// soft pools of lamp light on the sand
+const poolMat=new THREE.MeshBasicMaterial({map:(()=>{
+  const t=canvasTex(128,128,(g,w,h)=>{
+    const gr=g.createRadialGradient(w/2,h/2,4,w/2,h/2,w/2);
+    gr.addColorStop(0,'rgba(255,255,255,0.9)');
+    gr.addColorStop(0.5,'rgba(255,255,255,0.32)');
+    gr.addColorStop(1,'rgba(255,255,255,0)');
+    g.fillStyle=gr; g.fillRect(0,0,w,h);
+  });
+  return t;
+})(),color:0xdff2ff,transparent:true,opacity:0.16,blending:THREE.AdditiveBlending,depthWrite:false});
+{
+  const poolGeo=new THREE.PlaneGeometry(7,7); poolGeo.rotateX(-Math.PI/2);
+  [[-6,0],[0,-1],[6,1],[10,-3],[-10,3]].forEach(p=>{
+    const m=new THREE.Mesh(poolGeo,poolMat);
+    m.position.set(p[0],floorY(p[0],p[1])+0.12,p[1]);
+    m.scale.set(rand(0.8,1.3),1,rand(0.7,1.1));
+    m.userData.noPick=true; scene.add(m);
+  });
+}
 
 // ---------- bubbles / motes / bioluminescence ----------
 const vents=[[-6,-3],[5,2],[9,-4],[-9,4],[2,-5]];
@@ -368,8 +469,11 @@ function updateEnv(m){
   bloom.strength=lerp(0.35,1.15,m);
   causticUni.uStr.value=lerp(1.0,0.10,m);
   causticUni.uCol.value.lerpColors(C.causDay,C.causNight,m);
-  rayMat.opacity=lerp(0.05,0.016,m);
+  rayMat.opacity=lerp(0.32,0.085,m);
   rayMat.color.lerpColors(C.rayDay,C.rayNight,m);
+  poolMat.opacity=lerp(0.16,0.045,m);
+  poolMat.color.lerpColors(C.rayDay,C.rayNight,m);
+  lampMat.emissiveIntensity=lerp(2.4,0.10,m);
   plankUni.uNight.value=m;
   for(const f of fluorescent)f.mat.emissiveIntensity=f.max*m;
   if(yellowMat){yellowMat.color.copy(yellowBase).multiplyScalar(1-0.55*m);}
@@ -658,7 +762,7 @@ function mouthWorld(home,out){
 const flakeGeo=new THREE.PlaneGeometry(0.32,0.2);
 const flakeMat=stdMat({color:0xd98a3a,side:THREE.DoubleSide,roughness:0.8});
 function feed(){
-  for(let i=0;i<12;i++){
+  for(let i=0;i<16;i++){
     const m=new THREE.Mesh(flakeGeo,flakeMat);
     m.position.set(rand(-9,9),TANK.waterY-0.4-rand(0,1.6),rand(-5.5,5.5));
     m.rotation.set(rand(0,3),rand(0,3),rand(0,3));
@@ -697,6 +801,7 @@ function eatCheck(c){
   if(!c.eating)return false;
   const q=c.eating.mesh.position,p=c.group.position;
   if((p.x-q.x)*(p.x-q.x)+(p.y-q.y)*(p.y-q.y)+(p.z-q.z)*(p.z-q.z)<0.64){
+    burstBubbles(q.x,q.y,q.z,5);
     c.eating.dead=true;scene.remove(c.eating.mesh);c.eating=null;return true;
   }
   return false;
@@ -763,7 +868,8 @@ function updateCreatures(dt){
     c.t+=dt;
     if(c.pending!==null&&clockT.t>=c.switchAt){c.nightMode=c.pending;c.pending=null;}
     c.eating=null;
-    const canEat=c.eat==='day'?nightMix<0.55:c.eat==='night'?nightMix>0.45:false;
+    const eatMode=c.def.eat;
+    const canEat=eatMode==='day'?nightMix<0.55:eatMode==='night'?nightMix>0.45:false;
     if(canEat)c.eating=nearestFlake(c,15);
     c.label='';
     c.def.behave(c,dt);
@@ -1064,6 +1170,7 @@ REG.lionfish={kind:'creature',name:'Lionfish',eat:'night',max:3,
   },
   behave(c,dt){
     const p=c.group.position;
+    if(c.eating){chaseFood(c,1.7,dt);return;}
     for(const f of c.extra.fins){
       const want=c.nightMode===1?f.userData.a*1.5:f.userData.a*0.35;
       f.rotation.z=lerp(f.rotation.z,want,Math.min(1,dt*2));
@@ -1178,6 +1285,7 @@ REG.moray={kind:'creature',name:'Moray eel',eat:'night',max:2,
   },
   behave(c,dt){
     const p=c.group.position;
+    if(c.eating){chaseFood(c,1.9,dt);return;}
     c.pathT=(c.pathT||0)+dt*0.5;
     let tx,ty,tz,speed;
     const home=getHome(c,'cave');
@@ -1297,39 +1405,42 @@ REG.hermit={kind:'creature',name:'Hermit crab',eat:'day',max:6,floorOff:0.06,
       gg.rotateX(-0.5);
       return gg;
     }),stdMat({color:0xb0885a,roughness:0.85}));
-    shell.position.y=0.22; shell.castShadow=true; g.add(shell);
+    // shell sits low on the back so the body plugs into its opening
+    shell.position.set(0,0.16,-0.14); shell.rotation.x=-0.35;
+    shell.castShadow=true; g.add(shell);
     const spiral=new THREE.Mesh(G_sph(),stdMat({color:0x8a6840,roughness:0.9}));
-    spiral.scale.setScalar(0.12); spiral.position.set(0.12,0.34,-0.16);
-    g.add(spiral);
+    spiral.scale.setScalar(0.12); spiral.position.set(0.10,0.10,-0.10);
+    shell.add(spiral);
     const body=new THREE.Group(); g.add(body);
     const mat=stdMat({color:0xe07850,roughness:0.6});
     const ab=new THREE.Mesh(G_sph(),mat);
-    ab.scale.set(0.09,0.08,0.14); ab.position.set(0,0.10,0.16);
+    ab.scale.set(0.09,0.08,0.20); ab.position.set(0,0.11,0.02);
     body.add(ab);
     for(const s of[-1,1]){
       const claw=new THREE.Mesh(G_sph(),mat);
       claw.scale.set(0.07,0.055,0.10);
-      claw.position.set(s*0.11,0.07,0.28);
+      claw.position.set(s*0.11,0.07,0.24);
       body.add(claw);
       for(let i=0;i<3;i++){
         const leg=new THREE.Mesh(G_cyl(),mat);
         leg.scale.set(0.014,0.14,0.014);
-        leg.position.set(s*0.10,0.04,0.05+i*0.08);
+        leg.position.set(s*0.10,0.04,0.06+i*0.07);
         leg.rotation.z=s*0.5;
         body.add(leg);
       }
       const eyestalk=new THREE.Mesh(G_cyl(),mat);
       eyestalk.scale.set(0.012,0.12,0.012);
-      eyestalk.position.set(s*0.04,0.17,0.24);
+      eyestalk.position.set(s*0.04,0.17,0.20);
       body.add(eyestalk);
       const eye=new THREE.Mesh(G_eye(),EYE_MAT);
-      eye.scale.setScalar(0.022); eye.position.set(s*0.04,0.23,0.24);
+      eye.scale.setScalar(0.022); eye.position.set(s*0.04,0.23,0.20);
       body.add(eye);
     }
     return {group:g,parts:{body},extra:{shell}};
   },
   behave(c,dt){
     const p=c.group.position;
+    if(c.eating){chaseFood(c,1.1,dt);return;}
     const speed=c.nightMode===1?0.85:0.35;
     c.wanderT-=dt;
     if(c.wanderT<=0){
@@ -1377,6 +1488,7 @@ REG.octopus={kind:'creature',name:'Octopus',eat:'night',max:2,floorOff:0.55,
   },
   behave(c,dt){
     const p=c.group.position;
+    if(c.eating){chaseFood(c,1.2,dt);return;}
     c.noIntegrate=false; c.noAvoid=false;
     const pulse=0.5+0.5*Math.sin(c.t*1.8);
     c.mat.color.setHSL(0.03+0.10*pulse*(c.nightMode===1?1:0.35),0.62,0.32+0.22*pulse*(c.nightMode===1?1:0.4));
@@ -1461,6 +1573,7 @@ REG.jelly={kind:'creature',name:'Moon jellyfish',eat:'night',max:8,
   },
   behave(c,dt){
     const p=c.group.position;
+    if(c.eating){chaseFood(c,0.9,dt);return;}
     const pulseF=c.nightMode===1?1.6:0.7;
     c.pulse=(c.pulse||0)+dt*pulseF;
     const s=1+Math.sin(c.pulse*2)*0.14;
@@ -2456,6 +2569,10 @@ function animate(){
   causticUni.uTime.value+=dt;
   surfUni.uTime.value+=dt;
   plankUni.uTime.value+=dt;
+  for(const gp of godrays){
+    gp.rotation.z=Math.sin(clockT.t*0.25+gp.userData.ph)*0.045;
+    gp.rotation.y=Math.sin(clockT.t*0.16+gp.userData.ph*1.3)*0.10;
+  }
   tickNight(dt);
   if(!paused){
     updateBubbles(dt,clockT.t);
