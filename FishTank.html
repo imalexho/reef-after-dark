@@ -169,7 +169,7 @@ const ROOM_BOX=new THREE.BoxGeometry(1,1,1);
   const cabMat=new THREE.MeshStandardMaterial({color:0x241a12,roughness:0.65});
   const cab=new THREE.Mesh(ROOM_BOX,cabMat);
   cab.scale.set(TANK.w+1.6,3.35,TANK.d+1.4);
-  cab.position.y=-0.65+3.35/2;
+  cab.position.y=-0.05-3.35/2;
   cab.receiveShadow=true; cab.userData.noPick=true; scene.add(cab);
   const lipMat=new THREE.MeshStandardMaterial({color:0x0c0d10,roughness:0.5});
   const lip=new THREE.Mesh(ROOM_BOX,lipMat);
@@ -183,7 +183,7 @@ const ROOM_BOX=new THREE.BoxGeometry(1,1,1);
   for(const dx of[-(TANK.w+1.6)/4,(TANK.w+1.6)/4]){
     const seam=new THREE.Mesh(ROOM_BOX,seamMat);
     seam.scale.set(0.05,2.6,0.02);
-    seam.position.set(dx,1.0,(TANK.d+1.4)/2+0.011);
+    seam.position.set(dx,-1.75,(TANK.d+1.4)/2+0.011);
     seam.userData.noPick=true; scene.add(seam);
   }
 }
@@ -230,7 +230,7 @@ const waterVol=new THREE.Mesh(new THREE.BoxGeometry(TANK.w-0.15,TANK.waterY,TANK
 waterVol.position.y=TANK.waterY/2; waterVol.userData.noPick=true; scene.add(waterVol);
 
 // ---------- sand floor + caustics ----------
-function floorY(x,z){return 0.18+0.30*Math.sin(x*0.55)*Math.cos(z*0.7)+0.18*Math.sin(x*1.3+z*0.9)+0.10*Math.cos(x*2.7-z*1.9)+0.05*Math.sin(x*4.6+z*3.4)+0.035*Math.cos(x*7.1-z*5.3);}
+function floorY(x,z){return 0.85+0.45*Math.sin(x*0.5+0.7)*Math.cos(z*0.62)+0.18*Math.sin(x*1.25-z*0.85)+0.10*Math.cos(x*2.6+z*1.7)+0.05*Math.sin(x*4.4-z*3.2)+0.035*Math.cos(x*6.9+z*5.1);}
 const sandGeo=new THREE.PlaneGeometry(TANK.w-0.3,TANK.d-0.3,110,70);
 sandGeo.rotateX(-Math.PI/2);
 {
@@ -240,15 +240,15 @@ sandGeo.rotateX(-Math.PI/2);
 }
 const sandTex=(()=>{
   const t=canvasTex(256,256,(g,w,h)=>{
-    g.fillStyle='#b1a07c';g.fillRect(0,0,w,h);
+    g.fillStyle='#d6c298';g.fillRect(0,0,w,h);
     for(let i=0;i<2400;i++){
       const v=rand(-16,16)|0;
-      g.fillStyle='rgba('+(177+v)+','+(160+v)+','+(124+v)+',0.55)';
+      g.fillStyle='rgba('+(214+v)+','+(194+v)+','+(152+v)+',0.55)';
       g.fillRect(Math.random()*w,Math.random()*h,1.7,1.7);
     }
     g.lineWidth=2;
     for(let i=0;i<9;i++){
-      g.strokeStyle='rgba(140,118,84,'+rand(0.10,0.20).toFixed(2)+')';
+      g.strokeStyle='rgba(163,139,102,'+rand(0.10,0.20).toFixed(2)+')';
       const y0=rand(0,h);
       g.beginPath();g.moveTo(-4,y0);
       for(let x=0;x<=w+4;x+=14)g.lineTo(x,y0+Math.sin(x*0.085+i*2.1)*5+Math.sin(x*0.23+i)*2);
@@ -273,6 +273,35 @@ const sandBump=(()=>{
 })();
 const sand=new THREE.Mesh(sandGeo,new THREE.MeshStandardMaterial({map:sandTex,bumpMap:sandBump,bumpScale:0.35,roughness:0.95}));
 sand.receiveShadow=true; scene.add(sand);
+{ // skirt: seal the sand edge down to the tank base so dunes never look floaty
+  const GX=110,GZ=70,sp=sandGeo.attributes.position;
+  const vi=(ix,iy)=>iy*(GX+1)+ix;
+  const loop=[];
+  for(let ix=0;ix<=GX;ix++)loop.push(vi(ix,0));
+  for(let iy=1;iy<=GZ;iy++)loop.push(vi(GX,iy));
+  for(let ix=GX-1;ix>=0;ix--)loop.push(vi(ix,GZ));
+  for(let iy=GZ-1;iy>=1;iy--)loop.push(vi(0,iy));
+  const P=[],N=[],U=[];
+  const vA=new THREE.Vector3(),vB=new THREE.Vector3(),vC=new THREE.Vector3(),vD=new THREE.Vector3(),vE=new THREE.Vector3(),vF=new THREE.Vector3();
+  let acc=0;
+  for(let k=0;k<loop.length;k++){
+    const ia=loop[k],ib=loop[(k+1)%loop.length];
+    vA.set(sp.getX(ia),sp.getY(ia),sp.getZ(ia));
+    vB.set(sp.getX(ib),sp.getY(ib),sp.getZ(ib));
+    vC.set(vB.x,-0.9,vB.z); vD.set(vA.x,-0.9,vA.z);
+    vE.subVectors(vB,vA); vF.subVectors(vC,vA); vE.cross(vF).normalize();
+    const seg=vA.distanceTo(vB);
+    const quad=[[vA,acc,1],[vB,acc+seg,1],[vC,acc+seg,0],[vA,acc,1],[vC,acc+seg,0],[vD,acc,0]];
+    for(const q of quad){P.push(q[0].x,q[0].y,q[0].z);N.push(vE.x,vE.y,vE.z);U.push(q[1]*0.3,q[2]);}
+    acc+=seg;
+  }
+  const skg=new THREE.BufferGeometry();
+  skg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));
+  skg.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));
+  skg.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));
+  const skirt=new THREE.Mesh(skg,new THREE.MeshStandardMaterial({color:0x6f6144,roughness:1,side:THREE.DoubleSide}));
+  skirt.receiveShadow=true; scene.add(skirt);
+}
 const causticUni={uTime:{value:0},uStr:{value:1.0},uCol:{value:new THREE.Color(0xcfeaff)}};
 const caustics=new THREE.Mesh(sandGeo,new THREE.ShaderMaterial({
   uniforms:causticUni,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,
