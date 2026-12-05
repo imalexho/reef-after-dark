@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Reef After Dark</title>
 <style>
   html,body{margin:0;padding:0;overflow:hidden;background:#04080f;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;user-select:none}
   canvas{display:block}
   #errbox{position:fixed;top:0;left:0;right:0;z-index:999;display:none;background:#b00020;color:#fff;padding:10px 16px;font:13px/1.5 monospace;white-space:pre-wrap;max-height:40vh;overflow:auto}
-  #toolbar{position:fixed;top:12px;left:12px;z-index:20;display:flex;flex-wrap:wrap;gap:6px;max-width:62vw}
+  #toolbar{position:fixed;top:12px;left:12px;z-index:20;display:flex;flex-wrap:wrap;gap:6px;max-width:min(62vw,calc(100vw - 319px))}
   .btn{background:rgba(10,26,40,.82);color:#cfe9ff;border:1px solid rgba(120,190,255,.35);border-radius:8px;padding:7px 11px;font-size:12.5px;cursor:pointer;backdrop-filter:blur(6px)}
   .btn:hover{background:rgba(30,60,90,.9)}
   .btn.big{font-size:14px;font-weight:600;padding:9px 16px;border-color:rgba(255,220,120,.5)}
@@ -31,8 +31,56 @@
   #info h3{margin:0 0 4px;font-size:15px}
   #info .fact{color:#9dc4e4;font-style:italic}
   #info .beh{margin:6px 0;color:#ffd98a}
-  #toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(20,40,60,.95);color:#ffe9b0;padding:9px 18px;border-radius:9px;border:1px solid rgba(255,220,120,.4);font-size:13px;display:none}
+  #toast{position:fixed;top:auto;bottom:44px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(20,40,60,.95);color:#ffe9b0;padding:9px 18px;border-radius:9px;border:1px solid rgba(255,220,120,.4);font-size:13px;display:none;max-width:min(90vw,420px)}
   #hint{position:fixed;bottom:12px;right:320px;z-index:15;color:rgba(180,215,245,.55);font-size:11px}
+  #gPrimary,#gMore{display:contents}
+  #btnMore{display:none}
+  #btnPanel .tT,#btnPanel .tP{display:none}
+  .ic+.tx{margin-left:5px}
+  @media (min-width:700px) and (max-width:1100px),(pointer:coarse) and (min-width:700px){
+    #toolbar{top:8px;left:8px;gap:5px}
+    .btn{padding:5px 8px;font-size:11.5px}
+    #btnPanel .tD{display:none}
+    #btnPanel .tT{display:inline}
+    #panel{top:8px;right:8px;bottom:8px;width:270px}
+    #panel.hidden{transform:translateX(290px)}
+    #info{bottom:76px}
+    #hint{display:none}
+    #toast{bottom:calc(14px + env(safe-area-inset-bottom))}
+  }
+  @media (max-width:699px),(max-height:499px){
+    :root{--barH:calc(60px + env(safe-area-inset-bottom))}
+    #toolbar{top:auto;left:0;right:0;bottom:0;max-width:none;flex-wrap:nowrap;align-items:stretch;height:calc(60px + env(safe-area-inset-bottom));box-sizing:border-box;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:rgba(7,18,30,.92);border-top:1px solid rgba(120,190,255,.25);backdrop-filter:blur(8px);border-radius:0;z-index:30}
+    #toolbar button.btn{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;padding:6px 4px;font-size:12px}
+    #toolbar select.btn{flex:1;min-width:0;padding:6px 4px;font-size:12px}
+    #btnLight{flex:1.6}
+    #btnLight #lightLbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #btnFeed .tx,#btnMore .tx{display:none}
+    #btnFeed .ic,#btnMore .ic{font-size:19px}
+    #btnPanel .tD,#btnPanel .tT{display:none}
+    #btnPanel .tP{display:inline}
+    #btnMore{display:flex}
+    #gMore{display:none}
+    body.moreOpen #gMore{display:flex;flex-direction:column;gap:6px;box-sizing:border-box;position:fixed;left:8px;right:8px;bottom:calc(var(--barH) + 8px);z-index:35;background:rgba(7,18,30,.95);border:1px solid rgba(120,190,255,.3);border-radius:12px;padding:10px;backdrop-filter:blur(8px);max-height:calc(100vh - var(--barH) - 24px);max-height:calc(100dvh - var(--barH) - 24px);overflow-y:auto}
+    body.moreOpen #gMore .btn,body.moreOpen #gMore select{flex:0 0 auto;width:100%;min-height:40px;justify-content:flex-start}
+    #panel{top:auto;left:8px;right:8px;bottom:var(--barH);width:auto;max-height:45vh;max-height:45dvh;border-radius:14px}
+    #panel.hidden{transform:translateY(calc(100% + var(--barH) + 20px))}
+    #info{left:8px;right:8px;width:auto;bottom:calc(var(--barH) + 8px)}
+    #toast{top:calc(10px + env(safe-area-inset-top));bottom:auto;max-width:calc(100vw - 24px)}
+    #hint{display:none}
+    body.moreOpen #info{display:none!important}
+    body.moreOpen #toast{display:none!important}
+    @media (orientation:portrait){
+      body.panelOpen #info{display:none!important}
+    }
+    @media (orientation:landscape){
+      #panel{top:8px;right:8px;bottom:calc(var(--barH) + 8px);left:auto;width:280px;max-height:none;border-radius:12px}
+      #panel.hidden{transform:translateX(300px)}
+      body.panelOpen #toolbar{right:296px}
+      body.panelOpen #info{right:296px}
+      body.panelOpen #toast{left:calc(50vw - 148px)}
+    }
+  }
 </style>
 <script>
   window.__reefBooted=false;
@@ -50,20 +98,25 @@
 <body>
 <div id="errbox"></div>
 <div id="toolbar">
-  <button class="btn big" id="btnLight" title="Toggle lights (L)">&#9728; Lights: ON</button>
-  <button class="btn" id="btnFeed" title="Feed (F)">&#127859; Feed</button>
-  <button class="btn" id="btnPause" title="Pause">&#10074;&#10074; Pause</button>
-  <button class="btn" id="btnView" title="Reset camera">&#127909; Reset view</button>
-  <button class="btn" id="btnRandom" title="Random reef">&#127922; Random reef</button>
-  <button class="btn" id="btnDefault" title="Reset default tank">&#8634; Reset default</button>
-  <button class="btn" id="btnClear" title="Remove everything">&#128465; Clear all</button>
-  <select class="btn" id="presetSel" title="Presets">
-    <option value="">Presets&hellip;</option>
-    <option value="beginner">Beginner Reef</option>
-    <option value="hunters">Night Hunters</option>
-    <option value="everything">Everything</option>
-  </select>
-  <button class="btn" id="btnPanel">&#9776; Panel</button>
+  <div id="gPrimary">
+    <button class="btn big" id="btnLight" title="Toggle lights (L)"><span id="lightLbl">&#9728; Lights: ON</span></button>
+    <button class="btn" id="btnFeed" title="Feed (F)"><span class="ic">&#127859;</span><span class="tx">Feed</span></button>
+  </div>
+  <div id="gMore">
+    <button class="btn" id="btnPause" title="Pause"><span class="ic" id="pauseIc">&#10074;&#10074;</span><span class="tx" id="pauseTx">Pause</span></button>
+    <button class="btn" id="btnView" title="Reset camera"><span class="ic">&#127909;</span><span class="tx">Reset view</span></button>
+    <button class="btn" id="btnRandom" title="Random reef"><span class="ic">&#127922;</span><span class="tx">Random reef</span></button>
+    <button class="btn" id="btnDefault" title="Reset default tank"><span class="ic">&#8634;</span><span class="tx">Reset default</span></button>
+    <button class="btn" id="btnClear" title="Remove everything"><span class="ic">&#128465;</span><span class="tx">Clear all</span></button>
+    <select class="btn" id="presetSel" title="Presets">
+      <option value="">Presets&hellip;</option>
+      <option value="beginner">Beginner Reef</option>
+      <option value="hunters">Night Hunters</option>
+      <option value="everything">Everything</option>
+    </select>
+  </div>
+  <button class="btn" id="btnPanel" title="Add creatures / decor"><span class="tD">&#9776; Panel</span><span class="tT">&#9776;</span><span class="tP">&#65291; Add</span></button>
+  <button class="btn" id="btnMore" title="More actions"><span class="ic">&#8943;</span><span class="tx">More</span></button>
 </div>
 <div id="panel">
   <div id="panelHead"><span>Reef After Dark</span><span style="font-size:11px;color:#7fa8cc" id="totCount"></span></div>
@@ -482,7 +535,7 @@ function setLights(on){
   lightsOn=on;
   night.target=on?0:1;
   const b=document.getElementById('btnLight');
-  b.innerHTML=on?'&#9728; Lights: ON':'&#9789; Lights: OFF';
+  document.getElementById('lightLbl').innerHTML=on?'&#9728; Lights: ON':'&#9789; Lights: OFF';
   b.classList.toggle('night',!on);
   for(const c of creatures){ c.pending=night.target; c.switchAt=clockT.t+Math.random()*4; }
   saveLayout();
@@ -2482,7 +2535,8 @@ document.getElementById('btnLight').onclick=()=>setLights(!lightsOn);
 document.getElementById('btnFeed').onclick=()=>feed();
 document.getElementById('btnPause').onclick=()=>{
   paused=!paused;
-  document.getElementById('btnPause').innerHTML=paused?'&#9654; Play':'&#10074;&#10074; Pause';
+  document.getElementById('pauseIc').innerHTML=paused?'&#9654;':'&#10074;&#10074;';
+  document.getElementById('pauseTx').textContent=paused?'Play':'Pause';
 };
 document.getElementById('btnView').onclick=()=>{
   camera.position.set(2,13,36);
@@ -2496,9 +2550,24 @@ document.getElementById('presetSel').onchange=e=>{
   if(PRESETS[v])PRESETS[v]();
   e.target.value='';
 };
+function closeMore(){document.body.classList.remove('moreOpen');}
 document.getElementById('btnPanel').onclick=()=>{
-  document.getElementById('panel').classList.toggle('hidden');
+  const p=document.getElementById('panel');
+  p.classList.toggle('hidden');
+  document.body.classList.toggle('panelOpen',!p.classList.contains('hidden'));
+  closeMore();
 };
+document.getElementById('btnMore').onclick=()=>{
+  const p=document.getElementById('panel');
+  if(!p.classList.contains('hidden')){p.classList.add('hidden');document.body.classList.remove('panelOpen');}
+  document.body.classList.toggle('moreOpen');
+};
+document.getElementById('gMore').addEventListener('click',e=>{if(e.target.closest('.btn,select'))closeMore();});
+document.addEventListener('click',e=>{
+  if(!document.body.classList.contains('moreOpen'))return;
+  if(e.target.closest('#gMore')||e.target.closest('#btnMore'))return;
+  closeMore();
+});
 window.addEventListener('keydown',e=>{
   if(e.target&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
   const k=e.key.toLowerCase();
@@ -2591,19 +2660,27 @@ window.addEventListener('pointerup',e=>{
 });
 
 // ---------- resize ----------
-window.addEventListener('resize',()=>{
+function doResize(){
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
   composer.setSize(innerWidth,innerHeight);
-});
+}
+window.addEventListener('resize',doResize);
+window.addEventListener('orientationchange',doResize);
+if(window.visualViewport)window.visualViewport.addEventListener('resize',doResize);
 
 // ---------- boot ----------
 if(!loadSaved())defaultTank();
 night.raw=night.target=0;nightMix=0;lightsOn=true;
 updateEnv(0);
-document.getElementById('btnLight').innerHTML='&#9728; Lights: ON';
+document.getElementById('lightLbl').innerHTML='&#9728; Lights: ON';
 document.getElementById('btnLight').classList.remove('night');
+if(matchMedia('(max-width:699px),(max-height:499px)').matches
+||matchMedia('(min-width:700px) and (orientation:portrait) and (max-width:1100px)').matches
+||matchMedia('(min-width:700px) and (orientation:portrait) and (pointer:coarse)').matches){
+  document.getElementById('panel').classList.add('hidden');
+}
 window.__reefBooted=true;
 
 // ---------- animation loop ----------
