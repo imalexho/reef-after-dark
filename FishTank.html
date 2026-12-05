@@ -452,9 +452,9 @@ const plankton=new THREE.Points(plankGeo,new THREE.ShaderMaterial({
     'void main(){vec3 w=position;vec3 to=w-uRayO;float tt=max(dot(to,uRayD),0.0);'+
     'vec3 cp=uRayO+uRayD*tt;float d=length(w-cp);'+
     'float g=exp(-d*d*0.05);float tw=0.55+0.45*sin(uTime*(2.5+aSeed*5.0)+aSeed*40.0);'+
-    'vG=uNight*(g*1.6+0.10)*tw;'+
+    'vG=uNight*(g*2.4+0.028)*tw;'+
     'vec4 mv=modelViewMatrix*vec4(position,1.0);'+
-    'gl_PointSize=(2.0+3.0*aSeed)*(140.0/-mv.z);gl_Position=projectionMatrix*mv;}',
+    'gl_PointSize=(1.1+1.7*aSeed)*(140.0/-mv.z);gl_Position=projectionMatrix*mv;}',
   fragmentShader:'varying float vG;void main(){float r=length(gl_PointCoord-0.5);'+
     'float a=smoothstep(0.5,0.08,r)*vG;if(a<0.01)discard;'+
     'gl_FragColor=vec4(0.45,1.0,0.92,a);}'
@@ -476,6 +476,7 @@ const C={
 const night={raw:0,target:0};
 let nightMix=0;
 const fluorescent=[]; // {mat,max}
+const nightGlow=[]; // fish moonlit emissive {mat,max}
 let yellowMat=null, yellowBase=null;
 function setLights(on){
   lightsOn=on;
@@ -507,6 +508,7 @@ function updateEnv(m){
   for(const sp of hoodSpots) sp.intensity=lerp(180,8,m);
   plankUni.uNight.value=m;
   for(const f of fluorescent)f.mat.emissiveIntensity=f.max*m;
+  for(const f of nightGlow)f.mat.emissiveIntensity=f.max*m;
   if(yellowMat){yellowMat.color.copy(yellowBase).multiplyScalar(1-0.55*m);}
   renderer.toneMappingExposure=lerp(1.12,0.95,m);
 }
@@ -681,11 +683,13 @@ function pectGeo(len){
 }
 function makeFishModel(o){
   const g=new THREE.Group();
-  const bodyMat=stdMat({map:o.tex,roughness:0.5,metalness:0.08,bumpMap:scaleBump(),bumpScale:0.25});
+  const bodyMat=stdMat({map:o.tex,roughness:0.5,metalness:0.08,bumpMap:scaleBump(),bumpScale:0.25,emissive:0x4a6ea8,emissiveIntensity:0});
+  nightGlow.push({mat:bodyMat,max:0.26});
   addUndulation(bodyMat,o.len);
   const body=new THREE.Mesh(fishGeo(o.key,o.len,o.h,o.w),bodyMat);
   body.castShadow=true; g.add(body);
-  const finMat=stdMat({color:o.finColor!==undefined?o.finColor:0xdddddd,map:finRays(),roughness:0.62,side:THREE.DoubleSide,transparent:true,opacity:0.92});
+  const finMat=stdMat({color:o.finColor!==undefined?o.finColor:0xdddddd,map:finRays(),roughness:0.62,side:THREE.DoubleSide,transparent:true,opacity:0.92,emissive:0x4a6ea8,emissiveIntensity:0});
+  nightGlow.push({mat:finMat,max:0.12});
   const tail=new THREE.Mesh(tailGeo(o.len),finMat);
   tail.position.z=-o.len*0.42; g.add(tail);
   const dors=new THREE.Mesh(dorsalGeo(o.len),finMat);
@@ -871,6 +875,11 @@ function removeCreature(c){
   c.dead=true;
   scene.remove(c.group);
   if(c.dispose)c.dispose();
+  c.group.traverse(o=>{
+    if(!o.material||!nightGlow.length)return;
+    const ms=Array.isArray(o.material)?o.material:[o.material];
+    for(const mt of ms)for(let i=nightGlow.length-1;i>=0;i--)if(nightGlow[i].mat===mt)nightGlow.splice(i,1);
+  });
   let i=creatures.indexOf(c); if(i>=0)creatures.splice(i,1);
   if(selected&&selected.c===c)deselect();
   updateCounts(); saveLayout();
@@ -1238,7 +1247,8 @@ REG.seahorse={kind:'creature',name:'Seahorse',eat:'none',max:5,
   fact:'Seahorse dads carry the eggs — and they anchor themselves with a curling tail.',
   build(){
     const g=new THREE.Group();
-    const mat=stdMat({color:0xe8c25a,roughness:0.6});
+    const mat=stdMat({color:0xe8c25a,roughness:0.6,emissive:0x4a6ea8,emissiveIntensity:0});
+    nightGlow.push({mat,max:0.26});
     const bodyGeo=geo('shBody',()=>{
       const pts=[];const N=14;
       for(let i=0;i<=N;i++){
@@ -1296,7 +1306,8 @@ REG.moray={kind:'creature',name:'Moray eel',eat:'night',max:2,
   fact:'Morays keep their heads swaying to pump water over their gills while hiding.',
   build(){
     const g=new THREE.Group();
-    const mat=stdMat({color:0x8a9a5a,roughness:0.7});
+    const mat=stdMat({color:0x8a9a5a,roughness:0.7,emissive:0x4a6ea8,emissiveIntensity:0});
+    nightGlow.push({mat,max:0.26});
     const seg=[];const N=14;
     for(let i=0;i<N;i++){
       const s=new THREE.Mesh(G_sph(),mat);
