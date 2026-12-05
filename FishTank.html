@@ -7,6 +7,7 @@
 <style>
   html,body{margin:0;padding:0;overflow:hidden;background:#04080f;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;user-select:none}
   canvas{display:block}
+  :focus-visible{outline:2px solid #8ed2ff;outline-offset:2px}
   #errbox{position:fixed;top:0;left:0;right:0;z-index:999;display:none;background:#b00020;color:#fff;padding:10px 16px;font:13px/1.5 monospace;white-space:pre-wrap;max-height:40vh;overflow:auto}
   #toolbar{position:fixed;top:12px;left:12px;z-index:20;display:flex;flex-wrap:wrap;gap:6px;max-width:min(62vw,calc(100vw - 319px))}
   .btn{background:rgba(10,26,40,.82);color:#cfe9ff;border:1px solid rgba(120,190,255,.35);border-radius:8px;padding:7px 11px;font-size:12.5px;cursor:pointer;backdrop-filter:blur(6px)}
@@ -31,8 +32,12 @@
   #info h3{margin:0 0 4px;font-size:15px}
   #info .fact{color:#9dc4e4;font-style:italic}
   #info .beh{margin:6px 0;color:#ffd98a}
+  #info .btnRow{display:flex;gap:8px;margin-top:10px}
+  #info .btnRow .btn{flex:1}
   #toast{position:fixed;top:auto;bottom:44px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(20,40,60,.95);color:#ffe9b0;padding:9px 18px;border-radius:9px;border:1px solid rgba(255,220,120,.4);font-size:13px;display:none;max-width:min(90vw,420px)}
-  #hint{position:fixed;bottom:12px;right:320px;z-index:15;color:rgba(180,215,245,.55);font-size:11px}
+  #hint{position:fixed;bottom:12px;right:320px;z-index:15;color:rgba(206,232,252,.92);font-size:12px;display:flex;align-items:center;gap:9px}
+  #hintX{flex:0 0 auto;background:rgba(10,26,40,.82);color:#cfe9ff;border:1px solid rgba(120,190,255,.35);border-radius:7px;padding:3px 9px;font:inherit;font-size:11px;cursor:pointer}
+  #hintX:hover{background:rgba(30,60,90,.9)}
   #gPrimary,#gMore{display:contents}
   #btnMore{display:none}
   #btnPanel .tT,#btnPanel .tP{display:none}
@@ -81,6 +86,27 @@
       body.panelOpen #toast{left:calc(50vw - 148px)}
     }
   }
+  @media (pointer:coarse){
+    .btn,.tab,select.btn{min-height:44px}
+    .pm{width:44px;height:44px;font-size:18px}
+    #info .btnRow .btn{min-height:44px}
+    body.moreOpen #gMore .btn,body.moreOpen #gMore select{min-height:44px}
+    #hint{display:flex;justify-content:center;left:50%;right:auto;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));text-align:center;font-size:12px;max-width:92vw;padding:7px 12px;background:rgba(10,26,40,.72);border:1px solid rgba(120,190,255,.25);border-radius:9px;color:rgba(200,228,250,.85);pointer-events:none;animation:hintFade 1.2s ease 9s forwards}
+    #hintX{pointer-events:auto;min-width:44px;min-height:44px;padding:0 14px;font-size:12.5px}
+  }
+  @media (pointer:coarse) and (max-width:699px),(pointer:coarse) and (max-height:499px){
+    #hint{bottom:calc(var(--barH) + 10px)}
+  }
+  @keyframes hintFade{to{opacity:0}}
+  @media (prefers-reduced-motion:reduce){
+    #panel{transition:none}
+    #hint{animation:none}
+  }
+  #confirm{position:fixed;top:0;left:0;right:0;bottom:0;z-index:60;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(2,7,14,.62)}
+  #confirm.on{display:flex}
+  #cfBox{width:min(92vw,340px);box-sizing:border-box;background:rgba(7,18,30,.97);border:1px solid rgba(120,190,255,.35);border-radius:12px;padding:14px 16px;color:#cfe9ff;font-size:13px;line-height:1.5}
+  #cfBox .cfRow{display:flex;gap:8px;margin-top:13px}
+  #cfBox .cfRow .btn{flex:1;min-height:40px}
 </style>
 <script>
   window.__reefBooted=false;
@@ -100,7 +126,7 @@
 <div id="toolbar">
   <div id="gPrimary">
     <button class="btn big" id="btnLight" title="Toggle lights (L)"><span id="lightLbl">&#9728; Lights: ON</span></button>
-    <button class="btn" id="btnFeed" title="Feed (F)"><span class="ic">&#127859;</span><span class="tx">Feed</span></button>
+    <button class="btn" id="btnFeed" title="Feed (F)" aria-label="Feed the fish"><span class="ic">&#127859;</span><span class="tx">Feed</span></button>
   </div>
   <div id="gMore">
     <button class="btn" id="btnPause" title="Pause"><span class="ic" id="pauseIc">&#10074;&#10074;</span><span class="tx" id="pauseTx">Pause</span></button>
@@ -115,18 +141,22 @@
       <option value="everything">Everything</option>
     </select>
   </div>
-  <button class="btn" id="btnPanel" title="Add creatures / decor"><span class="tD">&#9776; Panel</span><span class="tT">&#9776;</span><span class="tP">&#65291; Add</span></button>
-  <button class="btn" id="btnMore" title="More actions"><span class="ic">&#8943;</span><span class="tx">More</span></button>
+  <button class="btn" id="btnPanel" title="Add creatures / decor" aria-label="Add creatures and decor" aria-expanded="false" aria-controls="panel"><span class="tD">&#9776; Panel</span><span class="tT">&#9776;</span><span class="tP">&#65291; Add</span></button>
+  <button class="btn" id="btnMore" title="More actions" aria-label="More actions" aria-expanded="false" aria-controls="gMore"><span class="ic">&#8943;</span><span class="tx">More</span></button>
 </div>
 <div id="panel">
-  <div id="panelHead"><span>Reef After Dark</span><span style="font-size:11px;color:#7fa8cc" id="totCount"></span></div>
-  <div id="tabs"><div class="tab on" data-tab="creature">Creatures</div><div class="tab" data-tab="decor">Decor</div></div>
-  <div id="rows"></div>
+  <div id="panelHead"><span>Reef After Dark</span><span style="font-size:11px;color:#9dc4e4" id="totCount"></span></div>
+  <div id="tabs" role="tablist" aria-label="What to add">
+    <div class="tab on" role="tab" tabindex="0" aria-selected="true" aria-controls="rows" data-tab="creature">Creatures</div>
+    <div class="tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="rows" data-tab="decor">Decor</div>
+  </div>
+  <div id="rows" role="tabpanel" aria-label="Add creatures and decor"></div>
   <div id="presetRow"></div>
 </div>
-<div id="info"><h3 id="infoName"></h3><div class="fact" id="infoFact"></div><div class="beh" id="infoBeh"></div><button class="btn" id="btnRemove">Remove</button></div>
+<div id="info"><h3 id="infoName"></h3><div class="fact" id="infoFact"></div><div class="beh" id="infoBeh"></div><div class="btnRow"><button class="btn" id="btnRemove">Remove</button><button class="btn" id="btnClose">Close</button></div></div>
 <div id="toast"></div>
-<div id="hint">drag decor &bull; click to select &bull; Del removes &bull; L lights &bull; F feed</div>
+<div id="confirm"><div id="cfBox" role="alertdialog" aria-modal="true" aria-labelledby="cfMsg"><div id="cfMsg"></div><div class="cfRow"><button class="btn" id="cfNo" type="button">Cancel</button><button class="btn" id="cfYes" type="button">Confirm</button></div></div></div>
+<div id="hint"><span id="hintTx">drag decor &bull; click to select &bull; Del removes &bull; L lights &bull; F feed</span><button class="btn" id="hintX" type="button">Got it</button></div>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -148,12 +178,16 @@ const clamp=(v,a,b)=>v<a?a:(v>b?b:v);
 const lerp=(a,b,t)=>a+(b-a)*t;
 function lerpAngle(a,b,t){let d=(b-a)%(Math.PI*2);if(d>Math.PI)d-=Math.PI*2;if(d<-Math.PI)d+=Math.PI*2;return a+d*t;}
 const smooth=t=>t*t*(3-2*t);
+// Phones report a high devicePixelRatio; capping coarse pointers at 1.5 keeps the
+// bloom + caustics passes affordable without visibly softening the image.
+function pixelCap(){return matchMedia('(pointer:coarse)').matches?1.5:2;}
+function applyPixelRatio(){renderer.setPixelRatio(Math.min(window.devicePixelRatio,pixelCap()));}
 
 let renderer;
 try{
   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 }catch(e){ __reefError('WebGL unavailable: '+e.message); throw e; }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+applyPixelRatio();
 renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -2296,6 +2330,8 @@ function buildRows(){
     const ct=document.createElement('span');ct.className='ct';ct.textContent='0';
     const minus=document.createElement('button');minus.className='pm';minus.textContent='−';
     const plus=document.createElement('button');plus.className='pm';plus.textContent='+';
+    minus.setAttribute('aria-label','Remove one '+def.name);
+    plus.setAttribute('aria-label','Add one '+def.name);
     minus.onclick=()=>popOne(k,-1);
     plus.onclick=()=>popOne(k,+1);
     row.append(nm,ct,minus,plus);
@@ -2337,12 +2373,31 @@ function popOne(type,dir){
   }
   saveLayout();
 }
-document.querySelectorAll('.tab').forEach(t=>{
-  t.onclick=()=>{
-    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
-    t.classList.add('on');
-    curTab=t.dataset.tab;
-    buildRows();
+const tabEls=[].slice.call(document.querySelectorAll('.tab'));
+function selectTab(t){
+  tabEls.forEach(x=>{
+    const on=x===t;
+    x.classList.toggle('on',on);
+    x.setAttribute('aria-selected',on?'true':'false');
+    x.tabIndex=on?0:-1;
+  });
+  curTab=t.dataset.tab;
+  buildRows();
+}
+tabEls.forEach(t=>{
+  t.onclick=()=>selectTab(t);
+  t.onkeydown=e=>{ // divs aren't natively keyboard-operable, so wire the tablist keys
+    const k=e.key;
+    if(k==='Enter'||k===' '){e.preventDefault();selectTab(t);return;}
+    let i=tabEls.indexOf(t);
+    if(k==='ArrowRight'||k==='ArrowDown')i=(i+1)%tabEls.length;
+    else if(k==='ArrowLeft'||k==='ArrowUp')i=(i-1+tabEls.length)%tabEls.length;
+    else if(k==='Home')i=0;
+    else if(k==='End')i=tabEls.length-1;
+    else return;
+    e.preventDefault();
+    tabEls[i].focus();
+    selectTab(tabEls[i]);
   };
 });
 buildRows();
@@ -2380,6 +2435,7 @@ document.getElementById('btnRemove').onclick=()=>{
   if(selected.c)removeCreature(selected.c);
   else removeDecor(selected.d);
 };
+document.getElementById('btnClose').onclick=deselect;
 
 // ---------- presets / default / random / clear ----------
 const DEFAULT_LAYOUT=[
@@ -2530,6 +2586,32 @@ function loadSaved(){
   }catch(e){return false;}
 }
 
+// ---------- in-page confirm (never window.confirm) ----------
+const cfEl=document.getElementById('confirm');
+const cfMsgEl=document.getElementById('cfMsg');
+const cfNoEl=document.getElementById('cfNo');
+const cfYesEl=document.getElementById('cfYes');
+let cfAction=null,cfReturn=null;
+function askConfirm(msg,label,fn){
+  cfMsgEl.textContent=msg;
+  cfYesEl.textContent=label;
+  cfAction=fn;
+  cfReturn=document.activeElement;
+  cfEl.classList.add('on');
+  cfNoEl.focus();
+}
+function closeConfirm(run){
+  const fn=cfAction;
+  cfAction=null;
+  cfEl.classList.remove('on');
+  if(cfReturn&&cfReturn.focus)cfReturn.focus();
+  cfReturn=null;
+  if(run&&fn)fn();
+}
+cfNoEl.onclick=()=>closeConfirm(false);
+cfYesEl.onclick=()=>closeConfirm(true);
+cfEl.addEventListener('pointerdown',e=>{if(e.target===cfEl)closeConfirm(false);});
+
 // ---------- toolbar & keys ----------
 document.getElementById('btnLight').onclick=()=>setLights(!lightsOn);
 document.getElementById('btnFeed').onclick=()=>feed();
@@ -2542,25 +2624,41 @@ document.getElementById('btnView').onclick=()=>{
   camera.position.set(2,13,36);
   controls.target.set(0,5,0);
 };
-document.getElementById('btnRandom').onclick=()=>randomReef();
-document.getElementById('btnDefault').onclick=()=>defaultTank();
-document.getElementById('btnClear').onclick=()=>clearAll(false);
+document.getElementById('btnRandom').onclick=()=>askConfirm('Replace everything in the tank with a random reef?','Random reef',randomReef);
+document.getElementById('btnDefault').onclick=()=>askConfirm('Replace everything in the tank with the default reef?','Reset default',defaultTank);
+document.getElementById('btnClear').onclick=()=>askConfirm('Remove every creature and every piece of decor?','Clear all',()=>clearAll(false));
 document.getElementById('presetSel').onchange=e=>{
   const v=e.target.value;
-  if(PRESETS[v])PRESETS[v]();
+  const opt=e.target.options[e.target.selectedIndex];
+  const label=opt?opt.textContent:'that preset';
   e.target.value='';
+  if(!PRESETS[v])return;
+  askConfirm('Load “'+label+'” and replace everything in the tank?','Load preset',PRESETS[v]);
 };
-function closeMore(){document.body.classList.remove('moreOpen');}
+function closeMore(){
+  document.body.classList.remove('moreOpen');
+  document.getElementById('btnMore').setAttribute('aria-expanded','false');
+}
 document.getElementById('btnPanel').onclick=()=>{
   const p=document.getElementById('panel');
   p.classList.toggle('hidden');
-  document.body.classList.toggle('panelOpen',!p.classList.contains('hidden'));
+  const open=!p.classList.contains('hidden');
+  document.body.classList.toggle('panelOpen',open);
+  document.getElementById('btnPanel').setAttribute('aria-expanded',open?'true':'false');
   closeMore();
 };
 document.getElementById('btnMore').onclick=()=>{
   const p=document.getElementById('panel');
-  if(!p.classList.contains('hidden')){p.classList.add('hidden');document.body.classList.remove('panelOpen');}
-  document.body.classList.toggle('moreOpen');
+  if(!p.classList.contains('hidden')){p.classList.add('hidden');document.body.classList.remove('panelOpen');document.getElementById('btnPanel').setAttribute('aria-expanded','false');}
+  const open=document.body.classList.toggle('moreOpen');
+  document.getElementById('btnMore').setAttribute('aria-expanded',open?'true':'false');
+  // #gMore precedes #btnMore in the DOM, so while it is hidden its buttons are not
+  // focusable and Tab lands past them. Step focus into the opened sheet, or a
+  // keyboard user has to wrap around the whole page to reach Clear all.
+  if(open){
+    const first=document.querySelector('#gMore .btn, #gMore select');
+    if(first)first.focus({preventScroll:true});
+  }
 };
 document.getElementById('gMore').addEventListener('click',e=>{if(e.target.closest('.btn,select'))closeMore();});
 document.addEventListener('click',e=>{
@@ -2569,6 +2667,13 @@ document.addEventListener('click',e=>{
   closeMore();
 });
 window.addEventListener('keydown',e=>{
+  if(cfAction){ // modal owns the keyboard: Esc cancels, Enter confirms, Tab cycles
+    if(e.key==='Escape'){e.preventDefault();closeConfirm(false);}
+    else if(e.key==='Enter'){e.preventDefault();closeConfirm(true);}
+    else if(e.key==='Tab'){e.preventDefault();(document.activeElement===cfYesEl?cfNoEl:cfYesEl).focus();}
+    else e.preventDefault();
+    return;
+  }
   if(e.target&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
   const k=e.key.toLowerCase();
   if(k==='l')setLights(!lightsOn);
@@ -2587,36 +2692,79 @@ const mouseNdc=new THREE.Vector2();
 const floorPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
 const _hit=new THREE.Vector3();
 let dragging=null,downPos=null,movedFar=false;
+let pressId=null,pressTimer=0,pendingDecor=null;
+const LONG_PRESS_MS=300,TAP_SLOP_TOUCH=12;
 function setNdc(e){
   mouseNdc.x=(e.clientX/innerWidth)*2-1;
   mouseNdc.y=-(e.clientY/innerHeight)*2+1;
 }
-renderer.domElement.addEventListener('pointerdown',e=>{
-  if(e.button!==0)return;
-  setNdc(e);
-  downPos=[e.clientX,e.clientY];
-  movedFar=false;
+function pickAt(){
   raycaster.setFromCamera(mouseNdc,camera);
   const hits=raycaster.intersectObjects([sand,...creatures.map(c=>c.group),...decors.map(d=>d.group)],true);
   for(const h of hits){
-    let o=h.object;
-    let pick=null;
+    let o=h.object,pick=null;
     while(o){
       if(o.userData&&o.userData.pick){pick=o.userData.pick;break;}
       o=o.parent;
     }
-    if(pick){
-      if(pick.kind==='decor'){
-        dragging=pick.d;
+    if(pick)return pick;
+  }
+  return null;
+}
+function clearPress(){
+  if(pressTimer){clearTimeout(pressTimer);pressTimer=0;}
+  pressId=null;pendingDecor=null;
+}
+function endDrag(){
+  if(!dragging)return;
+  controls.enabled=true;
+  dragging=null;
+  saveLayout();
+}
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;
+  if(pressId!==null){
+    // an extra pointer arrived while one is already down: abort the gesture safely
+    if(dragging){
+      // OrbitControls ignored this pointer (it was disabled during the drag);
+      // cancel the captured one so its stale rotate state can't snap the camera
+      renderer.domElement.dispatchEvent(new PointerEvent('pointercancel',{pointerId:pressId,bubbles:true}));
+    }
+    clearPress();
+    endDrag();
+    downPos=null;
+    return;
+  }
+  pressId=e.pointerId;
+  setNdc(e);
+  downPos=[e.clientX,e.clientY];
+  movedFar=false;
+  const pick=pickAt();
+  if(pick&&pick.kind==='decor'){
+    if(e.pointerType&&e.pointerType!=='mouse'){
+      // touch: wait for a ~300ms hold before dragging so orbiting doesn't grab decor
+      pendingDecor=pick;
+      pressTimer=setTimeout(()=>{
+        pressTimer=0;
+        if(!pendingDecor)return;
+        dragging=pendingDecor.d;
+        pendingDecor=null;
         controls.enabled=false;
-        selectThing(pick);
-      }
-      break;
+        selectThing({kind:'decor',d:dragging});
+      },LONG_PRESS_MS);
+    }else{
+      dragging=pick.d;
+      controls.enabled=false;
+      selectThing(pick);
     }
   }
 });
 renderer.domElement.addEventListener('pointermove',e=>{
+  if(pressId!==null&&e.pointerId!==pressId)return;
   setNdc(e);
+  if(pendingDecor&&downPos&&(Math.abs(e.clientX-downPos[0])>10||Math.abs(e.clientY-downPos[1])>10)){
+    clearPress(); // moved before the hold gate elapsed: let OrbitControls orbit
+  }
   if(dragging){
     if(downPos&&(Math.abs(e.clientX-downPos[0])>3||Math.abs(e.clientY-downPos[1])>3))movedFar=true;
     raycaster.setFromCamera(mouseNdc,camera);
@@ -2629,6 +2777,7 @@ renderer.domElement.addEventListener('pointermove',e=>{
     }
     return;
   }
+  raycaster.setFromCamera(mouseNdc,camera);
   plankUni.uRayO.value.copy(raycaster.ray.origin);
   plankUni.uRayD.value.copy(raycaster.ray.direction);
 });
@@ -2638,24 +2787,23 @@ window.addEventListener('pointerup',e=>{
     if(!movedFar)selectThing({kind:'decor',d:dragging});
     dragging=null;
     saveLayout();
+    clearPress();
     return;
   }
-  if(downPos&&Math.abs(e.clientX-downPos[0])<4&&Math.abs(e.clientY-downPos[1])<4&&e.target===renderer.domElement){
-    setNdc(e);
-    raycaster.setFromCamera(mouseNdc,camera);
-    const hits=raycaster.intersectObjects(creatures.map(c=>c.group),true);
-    let found=null;
-    for(const h of hits){
-      let o=h.object;
-      while(o){
-        if(o.userData&&o.userData.pick&&o.userData.pick.kind==='creature'){found=o.userData.pick;break;}
-        o=o.parent;
-      }
-      if(found)break;
+  clearPress();
+  if(downPos&&e.target===renderer.domElement){
+    const slop=(e.pointerType&&e.pointerType!=='mouse')?TAP_SLOP_TOUCH:4;
+    if(Math.abs(e.clientX-downPos[0])<slop&&Math.abs(e.clientY-downPos[1])<slop){
+      const pick=pickAt();
+      if(pick)selectThing(pick);
+      else deselect();
     }
-    if(found)selectThing(found);
-    else deselect();
   }
+  downPos=null;
+});
+window.addEventListener('pointercancel',()=>{
+  clearPress();
+  endDrag();
   downPos=null;
 });
 
@@ -2663,12 +2811,34 @@ window.addEventListener('pointerup',e=>{
 function doResize(){
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
+  applyPixelRatio(); // devicePixelRatio can change (zoom, moving to another display)
   renderer.setSize(innerWidth,innerHeight);
   composer.setSize(innerWidth,innerHeight);
 }
 window.addEventListener('resize',doResize);
 window.addEventListener('orientationchange',doResize);
 if(window.visualViewport)window.visualViewport.addEventListener('resize',doResize);
+
+// ---------- first-visit hint ----------
+const hintEl=document.getElementById('hint');
+const HINT_KEY='reef.hintSeen.v1';
+let hintSeenSession=false; // fallback when storage is blocked (file:// often is)
+function hintSeen(){
+  if(hintSeenSession)return true;
+  try{return localStorage.getItem(HINT_KEY)==='1';}catch(e){return false;}
+}
+function markHintSeen(){
+  hintSeenSession=true;
+  try{localStorage.setItem(HINT_KEY,'1');}catch(e){}
+}
+function dismissHint(){
+  markHintSeen();
+  hintEl.style.display='none';
+}
+document.getElementById('hintX').onclick=dismissHint;
+// on touch the hint fades itself away; treat that as "read" so it stops coming back
+hintEl.addEventListener('animationend',e=>{if(e.animationName==='hintFade')dismissHint();});
+if(hintSeen())hintEl.style.display='none';
 
 // ---------- boot ----------
 if(!loadSaved())defaultTank();
@@ -2680,6 +2850,9 @@ if(matchMedia('(max-width:699px),(max-height:499px)').matches
 ||matchMedia('(min-width:700px) and (orientation:portrait) and (max-width:1100px)').matches
 ||matchMedia('(min-width:700px) and (orientation:portrait) and (pointer:coarse)').matches){
   document.getElementById('panel').classList.add('hidden');
+}
+if(matchMedia('(pointer:coarse)').matches){
+  document.getElementById('hintTx').textContent='tap to select • hold decor to move • drag to orbit • pinch to zoom';
 }
 window.__reefBooted=true;
 
