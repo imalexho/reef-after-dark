@@ -2621,8 +2621,7 @@ document.getElementById('btnPause').onclick=()=>{
   document.getElementById('pauseTx').textContent=paused?'Play':'Pause';
 };
 document.getElementById('btnView').onclick=()=>{
-  camera.position.set(2,13,36);
-  controls.target.set(0,5,0);
+  applyFraming(true); // same framing as boot and resize: free-area centred, fitted distance
 };
 document.getElementById('btnRandom').onclick=()=>askConfirm('Replace everything in the tank with a random reef?','Random reef',randomReef);
 document.getElementById('btnDefault').onclick=()=>askConfirm('Replace everything in the tank with the default reef?','Reset default',defaultTank);
@@ -2646,10 +2645,11 @@ document.getElementById('btnPanel').onclick=()=>{
   document.body.classList.toggle('panelOpen',open);
   document.getElementById('btnPanel').setAttribute('aria-expanded',open?'true':'false');
   closeMore();
+  applyFraming(false); // the free area just changed width (or height, on a phone)
 };
 document.getElementById('btnMore').onclick=()=>{
   const p=document.getElementById('panel');
-  if(!p.classList.contains('hidden')){p.classList.add('hidden');document.body.classList.remove('panelOpen');document.getElementById('btnPanel').setAttribute('aria-expanded','false');}
+  if(!p.classList.contains('hidden')){p.classList.add('hidden');document.body.classList.remove('panelOpen');document.getElementById('btnPanel').setAttribute('aria-expanded','false');applyFraming(false);}
   const open=document.body.classList.toggle('moreOpen');
   document.getElementById('btnMore').setAttribute('aria-expanded',open?'true':'false');
   // #gMore precedes #btnMore in the DOM, so while it is hidden its buttons are not
@@ -2807,6 +2807,104 @@ window.addEventListener('pointercancel',()=>{
   downPos=null;
 });
 
+// ---------- framing: centre the tank in the area the panel leaves free ----------
+// The whole tank unit (glass + stand + hood) as a world AABB. The fit distance is
+// solved against these eight corners, so nothing is cropped at any window size.
+const FIT_C=new THREE.Vector3(0,6.39,0); // y -0.67 (stand base) .. 13.45 (hood cap)
+const FIT_CORNERS=[];
+for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1])
+  FIT_CORNERS.push(new THREE.Vector3(sx*13.0,FIT_C.y+sy*7.06,sz*8.4));
+const DEF_DIR=new THREE.Vector3(2,8,36).normalize(); // the original default look direction
+const framedPos=new THREE.Vector3(),framedTgt=new THREE.Vector3();
+const _fv=new THREE.Vector3(),_fr=new THREE.Vector3(),_fu=new THREE.Vector3(),_fd=new THREE.Vector3();
+let interacting=false,userMoved=false;
+controls.addEventListener('start',()=>{interacting=true;});
+controls.addEventListener('end',()=>{interacting=false;});
+
+function isPhoneLayout(){return matchMedia('(max-width:699px),(max-height:499px)').matches;}
+// The part of the window not covered by the toolbar or the panel, in CSS pixels.
+// Measured from layout boxes, never from getBoundingClientRect on #panel: the panel
+// slides with a transform, and a transform does not move offsetLeft/offsetTop.
+function freeRect(){
+  const W=innerWidth,H=innerHeight,gap=10;
+  let x0=4,y0=4,x1=W-4,y1=H-4;
+  const tb=document.getElementById('toolbar').getBoundingClientRect();
+  if(tb.height>0){
+    if(isPhoneLayout())y1=Math.min(y1,tb.top-gap); // there the toolbar is the bottom bar
+    else y0=Math.max(y0,tb.bottom+gap);
+  }
+  const p=document.getElementById('panel');
+  if(!p.classList.contains('hidden')){
+    const pw=p.offsetWidth,ph=p.offsetHeight;
+    if(pw>0&&pw<W*0.75)x1=Math.min(x1,p.offsetLeft-gap); // side sheet
+    else if(ph>0)y1=Math.min(y1,p.offsetTop-gap);        // bottom sheet
+  }
+  if(x1-x0<W*0.4){x0=4;x1=W-4;} // never squeeze the view into a sliver
+  if(y1-y0<H*0.4){y0=4;y1=H-4;}
+  return {x:x0,y:y0,w:x1-x0,h:y1-y0,W:W,H:H};
+}
+// Smallest camera distance that puts all eight corners inside the free rect,
+// looking along `dir` (unit, target -> camera). Solved per corner: each one gives
+// a linear lower bound d >= w + |x|/uMax (same for y), and the fit is the largest.
+function fitDist(r,dir){
+  const tanV=Math.tan(camera.fov*Math.PI/360),tanH=tanV*(r.W/r.H);
+  const uMax=Math.max(0.02,tanH*(r.w/r.W)),vMax=Math.max(0.02,tanV*(r.h/r.H));
+  _fv.copy(dir);
+  if(_fv.lengthSq()<1e-8)_fv.copy(DEF_DIR);
+  _fv.normalize();
+  _fr.set(0,1,0).cross(_fv);
+  if(_fr.lengthSq()<1e-8)_fr.set(1,0,0);else _fr.normalize();
+  _fu.copy(_fv).cross(_fr);
+  let d=0;
+  for(let i=0;i<8;i++){
+    const c=FIT_CORNERS[i];
+    const rx=c.x-FIT_C.x,ry=c.y-FIT_C.y,rz=c.z-FIT_C.z;
+    const xc=rx*_fr.x+ry*_fr.y+rz*_fr.z;
+    const yc=rx*_fu.x+ry*_fu.y+rz*_fu.z;
+    const w=rx*_fv.x+ry*_fv.y+rz*_fv.z;
+    const a=w+Math.abs(xc)/uMax,b=w+Math.abs(yc)/vMax;
+    if(a>d)d=a;
+    if(b>d)d=b;
+  }
+  return d*1.03; // a little air around the tank
+}
+// force: re-frame no matter what (Reset view, boot). Otherwise the camera is only
+// moved when the user has not orbited or zoomed since the last framing.
+function applyFraming(force){
+  const W=innerWidth,H=innerHeight,r=freeRect();
+  // Recentre the optical axis on the free area. This shifts the projection's
+  // principal point only -- same fov, same scale, and the camera itself stays put,
+  // so orbiting still pivots on the tank and raycasting still lines up.
+  camera.setViewOffset(W,H,W/2-(r.x+r.w/2),H/2-(r.y+r.h/2),W,H);
+  if(!force){
+    if(camera.position.distanceToSquared(framedPos)>1e-4
+      ||controls.target.distanceToSquared(framedTgt)>1e-4)userMoved=true;
+    if(interacting||userMoved)return; // never fight an orbit or a zoom
+  }
+  // Fit against the direction the camera will actually look from. Reset view and boot
+  // both restore DEF_DIR, so measuring the current (possibly orbited) pose there would
+  // hand back a distance that does not match the framing we are about to set.
+  // Normalised here, once, so the direction the fit is measured along and the direction
+  // the pose is written along cannot diverge -- and so the write cannot inherit the
+  // length of the previous offset (which used to fling the camera past maxDistance).
+  if(force)_fd.copy(DEF_DIR);else _fd.copy(camera.position).sub(controls.target).normalize();
+  const need=fitDist(r,_fd);
+  // maxDistance is a user zoom limit and is never rewritten here: raising it to chase a
+  // fit used to latch, so one narrow window left the tank permanently small on every
+  // later resize. Where the fit does not reach the limit the camera stops short and the
+  // tank crops, which is the better failure -- but it must still be centred and the fog
+  // still derived from the distance actually used, or the room hazes over the reef.
+  const d=Math.min(Math.max(need,10),controls.maxDistance);
+  controls.minDistance=Math.min(17,d*0.85);
+  controls.target.copy(FIT_C);
+  camera.position.copy(_fd).multiplyScalar(d).add(FIT_C);
+  framedPos.copy(camera.position);framedTgt.copy(controls.target);
+  userMoved=false;
+  // Fog starts just past the tank's bounding sphere, so the room hazes and the
+  // fish do not -- the old fixed 48/190 was tuned for a distance of about 37.
+  scene.fog.near=d+16;scene.fog.far=d+158;
+}
+
 // ---------- resize ----------
 function doResize(){
   camera.aspect=innerWidth/innerHeight;
@@ -2814,6 +2912,7 @@ function doResize(){
   applyPixelRatio(); // devicePixelRatio can change (zoom, moving to another display)
   renderer.setSize(innerWidth,innerHeight);
   composer.setSize(innerWidth,innerHeight);
+  applyFraming(false);
 }
 window.addEventListener('resize',doResize);
 window.addEventListener('orientationchange',doResize);
@@ -2851,6 +2950,11 @@ if(matchMedia('(max-width:699px),(max-height:499px)').matches
 ||matchMedia('(min-width:700px) and (orientation:portrait) and (pointer:coarse)').matches){
   document.getElementById('panel').classList.add('hidden');
 }
+// The markup ships aria-expanded="false" but the panel is open at boot on a wide
+// desktop window. Sync it here, before anything can read it.
+document.getElementById('btnPanel').setAttribute('aria-expanded',
+  String(!document.getElementById('panel').classList.contains('hidden')));
+applyFraming(true); // fit the tank to whatever the panel decision above left free
 if(matchMedia('(pointer:coarse)').matches){
   document.getElementById('hintTx').textContent='tap to select • hold decor to move • drag to orbit • pinch to zoom';
 }
