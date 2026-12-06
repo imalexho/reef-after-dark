@@ -811,7 +811,7 @@ function tailGeo(len,shape){
 // Dorsal outlines. The base sits on the back at y=0 and is buried in the body, exactly
 // as the original is; 'swept' at hm=1 reproduces it point for point.
 function dorsalGeo(len,shape,hm){
-  const sh=(shape==='rounded'||shape==='sail')?shape:'swept';
+  const sh=(shape==='rounded'||shape==='sail'||shape==='long')?shape:'swept';
   const k=(hm===undefined||!(hm>0))?1:hm;
   const key='dors'+len+(sh==='swept'&&k===1?'':':'+sh+(k===1?'':':'+k));
   return geo(key,()=>{
@@ -829,6 +829,15 @@ function dorsalGeo(len,shape,hm){
       s.moveTo(0.22*len,0);
       s.quadraticCurveTo(0.00*len,nh*len*k,-0.22*len,(nh-0.05)*len*k);
       s.quadraticCurveTo(-0.42*len,(nh-0.25)*len*k,-0.46*len,0.03*len*k);
+    }else if(sh==='long'){
+      // runs nearly the length of the back. Both ends dip below the base line so they stay
+      // buried: the body is a narrow peduncle at the rear and tapers to a point at the
+      // snout, so a fin that reached either extremity would float. A quadratic only reaches
+      // about half way to its control point, so nh reads higher than the fin's actual rise;
+      // dorsalH is the knob that lifts it clear of a deep-shouldered body.
+      nh=0.42;
+      s.moveTo(0.34*len,-0.06*len*k);
+      s.quadraticCurveTo(0.02*len,nh*len*k,-0.30*len,-0.05*len*k);
     }else{
       nh=0.42;
       s.moveTo(0.28*len,0);
@@ -867,9 +876,9 @@ function pectGeo(len,shape){
 // axis, so a len-sized fin would stay buried inside a deep-bodied fish and never show.
 function analGeo(len,h){
   return geo('anal'+len+'_'+h,()=>{
-    const d=0.52*h, s=new THREE.Shape();
-    s.moveTo(0.20*len,0);
-    s.quadraticCurveTo(0.04*len,-2*d,-0.26*len,-0.06*h);
+    const d=0.60*h, s=new THREE.Shape();
+    s.moveTo(0.24*len,0);
+    s.quadraticCurveTo(0.02*len,-2*d,-0.32*len,-0.06*h);
     s.closePath();
     const g=new THREE.ShapeGeometry(s,10); g.rotateY(-Math.PI/2);
     finOutline(g,'anal'+len+'_'+h,s,10);
@@ -901,6 +910,10 @@ function pelvicGeo(len,h){
 //   anal,pelvic add the ventral fins
 //   finTex      texture for every fin; tailColor/tailTex override the caudal alone
 //   pectShape   'swept' (default) | 'rounded'
+//   pectColor/pectTex override the pectoral pair alone, the same way tailColor/tailTex
+//               override the caudal
+//   tailSpine   add the small caudal spine at the tail base (reuses a fin material, so
+//               glow registration and removal stay correct without a new material)
 //   finEdge     world-unit width of a thin dark margin drawn along every fin's outline;
 //               finEdgeColor sets its colour (default near-black). Each outlined fin then
 //               needs a material of its own, since the margin lives in that fin's texture.
@@ -951,7 +964,17 @@ function makeFishModel(o){
   tail.position.z=-o.len*0.42; g.add(tail);
   const dors=new THREE.Mesh(dorsG,finMatFor(dorsG));
   dors.position.y=o.h*0.5; g.add(dors);
-  const pMat=finMatFor(pg);
+  // The pectorals only get their own material when they are asked to differ. normUV maps
+  // the shape's own x to 0..1 with 0 at the tip, so a texture gradient running left to
+  // right puts its colour on the tip.
+  let pMat;
+  if(o.pectColor!==undefined||o.pectTex!==undefined){
+    pMat=stdMat(Object.assign({color:o.pectColor!==undefined?o.pectColor:finColor,
+      map:o.pectTex||(o.finEdge?finEdgeTex(pg,o.finEdge,edgeCol):o.finTex||finRays())},finBase));
+    nightGlow.push({mat:pMat,max:0.12});
+  }else{
+    pMat=finMatFor(pg);
+  }
   const pecL=new THREE.Mesh(pg,pMat), pecR=new THREE.Mesh(pg,pMat);
   pecL.position.set(o.w*0.75,0,o.len*0.12);
   pecR.position.set(-o.w*0.75,0,o.len*0.12);
@@ -971,6 +994,17 @@ function makeFishModel(o){
     pelvR.position.set(-o.w*0.55,-o.h*0.35,o.len*0.18);
     pelvL.rotation.y=-0.5; pelvR.rotation.y=0.5;
     g.add(pelvL,pelvR); parts.pelvL=pelvL; parts.pelvR=pelvR;
+  }
+  if(o.tailSpine){
+    // Caudal spine: a small laterally-compressed blade at the base of the tail. It has to
+    // be long enough to clear the body's rear tip, because the peduncle is thick enough on
+    // the axis to swallow a shorter one whole. G_cone points +y and is shared, so only the
+    // mesh is scaled and rotated; local y becomes world -z, local z becomes world y.
+    const sp=new THREE.Mesh(G_cone(),tailMat);
+    sp.scale.set(o.w*0.16,o.len*0.20,o.w*0.55);
+    sp.position.set(0,0,-o.len*0.36);
+    sp.rotation.x=-Math.PI/2;
+    g.add(sp); parts.spine=sp;
   }
   const es=o.len*0.06;
   const eL=new THREE.Mesh(fishEyeGeo(1),EYE_FISH_MAT), eR=new THREE.Mesh(fishEyeGeo(-1),EYE_FISH_MAT);
@@ -1222,11 +1256,45 @@ const clownTex=()=>tex('clown',()=>canvasTex(96,192,(g,w,h)=>{
   for(let i=0;i<3;i++)band(i,B[i][1]+edge,'#171717');
   for(let i=0;i<3;i++)band(i,B[i][1],'#f7f4ec');
 }));
-const tangTex=()=>tex('tang',()=>canvasTex(64,128,(g,w,h)=>{
-  g.fillStyle='#2450e8';g.fillRect(0,0,w,h);
-  g.fillStyle='#ffd23e';g.fillRect(0,0.88*h,w,0.12*h);
-  g.fillStyle='#0a1030';g.beginPath();g.ellipse(w*0.5,h*0.30,w*0.62,h*0.26,0,0,7);g.fill();
-  g.strokeStyle='#dce8ff';g.lineWidth=3;g.beginPath();g.ellipse(w*0.5,h*0.30,w*0.62,h*0.26,0,0,7);g.stroke();
+// Blue tang. u wraps the girth (0 belly, .25 +X flank, .5 spine, .75 -X flank) and v runs
+// tail (canvas bottom) to head (canvas top). The black "palette" is drawn once and then
+// mirrored about x=w/2 with translate+scale(-1,1), so the two flanks are identical by
+// construction rather than by care — that mirroring is the whole point of the marking.
+const tangTex=()=>tex('tang',()=>canvasTex(128,192,(g,w,h)=>{
+  g.fillStyle='#1f47d6'; g.fillRect(0,0,w,h);
+  g.fillStyle='#0a1030';
+  const both=(fn)=>{ fn(); g.save(); g.translate(w,0); g.scale(-1,1); fn(); g.restore(); };
+  // palette: a curved blotch over the rear-middle of the flank, its leading edge bowing
+  // head-ward. It reaches x=w/2 so the two copies meet over the spine, and stops short of
+  // x=0 so nothing is clipped at the belly seam where u wraps. Kept to about a third of
+  // the body so the royal blue still dominates.
+  both(()=>{
+    g.beginPath();
+    g.moveTo(w*0.15,h*0.64);
+    g.bezierCurveTo(w*0.18,h*0.52,w*0.22,h*0.43,w*0.32,h*0.38);
+    g.bezierCurveTo(w*0.40,h*0.34,w*0.46,h*0.33,w*0.50,h*0.38);
+    g.bezierCurveTo(w*0.47,h*0.49,w*0.42,h*0.57,w*0.35,h*0.62);
+    g.bezierCurveTo(w*0.28,h*0.67,w*0.20,h*0.69,w*0.15,h*0.64);
+    g.closePath(); g.fill();
+  });
+  // small pointed mouth: a dark wedge at the snout corner, wide at the front
+  both(()=>{
+    g.beginPath();
+    g.moveTo(w*0.33,h*0.045);
+    g.lineTo(w*0.33,h*0.115);
+    g.lineTo(w*0.20,h*0.080);
+    g.closePath(); g.fill();
+  });
+}));
+// Pectoral: royal blue at the root fading to a yellow tip. normUV maps the shape's own x
+// to 0..1 with 0 at the tip, so a left-to-right gradient puts the yellow on the tip.
+const btangPectTex=()=>tex('btangPect',()=>canvasTex(64,32,(g,w,h)=>{
+  const gr=g.createLinearGradient(0,0,w,0);
+  gr.addColorStop(0,'#ffd21f'); gr.addColorStop(0.26,'#ffd21f');
+  gr.addColorStop(0.55,'#3a63e0'); gr.addColorStop(1,'#2450e8');
+  g.fillStyle=gr; g.fillRect(0,0,w,h);
+  g.strokeStyle='rgba(0,0,0,0.13)'; g.lineWidth=1;
+  for(let i=1;i<7;i++){ g.beginPath(); g.moveTo(i*w/7,0); g.lineTo(i*w/7,h); g.stroke(); }
 }));
 const yellowTex=()=>tex('yellow',()=>canvasTex(64,128,(g,w,h)=>{
   g.fillStyle='#ffd21f';g.fillRect(0,0,w,h);
@@ -1308,9 +1376,27 @@ REG.clownfish={kind:'creature',name:'Clownfish',eat:'day',max:6,
     }
   }};
 
+// Tall, flat oval: deeper than the default spindle through the middle, thin side to side,
+// a narrow caudal peduncle so the tail stays buried, and a short taper to a pointed snout.
+// The snout taper only starts past t=0.88, so the body at the eye station (t=0.75) keeps
+// its half-width and the eyes still protrude.
+const BTANG_PROFILE=t=>
+    (0.84+0.24*Math.sin(Math.PI*clamp(t/0.80,0,1)))
+  * clamp(t/0.15,0.55,1)
+  * (1-0.55*Math.pow(clamp((t-0.88)/0.12,0,1),1.4));
 REG.bluetang={kind:'creature',name:'Blue tang',eat:'day',max:5,
   fact:'Blue tangs use their spine-tail "scalpels" for defense and graze on algae.',
-  build(){ return makeFishModel({key:'btang',len:1.35,h:0.72,w:0.13,tex:tangTex(),finColor:0x2450e8}); },
+  build(){
+    return makeFishModel({key:'btang',len:1.35,h:0.78,w:0.10,tex:tangTex(),
+      finColor:0x2450e8,profile:BTANG_PROFILE,
+      tailShape:'truncate',tailColor:0xffd21f,
+      // dorsalH has to lift the long dorsal clear of the body: this profile makes the
+      // shoulders fuller than the default spindle, and a dorsal at its default height would
+      // sit entirely inside them.
+      dorsalShape:'long',dorsalH:2.0,anal:true,
+      pectShape:'swept',pectTex:btangPectTex(),pectColor:0xffffff,
+      tailSpine:true});
+  },
   behave(c,dt){
     if(c.eating){chaseFood(c,3.0,dt);return;}
     if(c.nightMode===1){
