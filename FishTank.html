@@ -705,6 +705,41 @@ function curveFinX(g,amount){
   p.needsUpdate=true;g.computeVertexNormals();
   return g;
 }
+// Remember the exact outline a fin was triangulated from, so a margin can be painted at
+// the same points. ShapeGeometry leaves no interior vertices, so a margin cannot be
+// shaded per vertex — it has to live in the fin's texture.
+function finOutline(g,key,shape,div){
+  g.userData.finKey=key; g.userData.finShape=shape; g.userData.finDiv=div;
+  return g;
+}
+// A fin's own texture: the shared ray striations plus a thin dark margin drawn along the
+// outline. normUV maps shape coords to 0..1 per axis, so redrawing the shape's own points
+// at the geometry's divisions and stroking them clipped to the inside lands the margin
+// exactly on the rendered silhouette. The canvas follows the shape's bounding-box aspect
+// so the stroke keeps an even width, and margin is measured in world units, not UV units.
+function finEdgeTex(g,margin,col){
+  const key='finEdge'+g.userData.finKey+':'+margin+':'+col;
+  return tex(key,()=>{
+    const pts=g.userData.finShape.getPoints(g.userData.finDiv);
+    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+    for(const p of pts){if(p.x<x0)x0=p.x;if(p.x>x1)x1=p.x;if(p.y<y0)y0=p.y;if(p.y>y1)y1=p.y;}
+    const sx=(x1-x0)||1,sy=(y1-y0)||1,k=256/Math.max(sx,sy);
+    const w=Math.max(8,Math.round(sx*k)),h=Math.max(8,Math.round(sy*k));
+    return canvasTex(w,h,(c,W,H)=>{
+      c.drawImage(finRays().image,0,0,W,H);
+      c.beginPath();
+      for(let i=0;i<pts.length;i++){
+        const px=(pts[i].x-x0)*k, py=(1-(pts[i].y-y0)/sy)*H;
+        if(i)c.lineTo(px,py); else c.moveTo(px,py);
+      }
+      c.closePath();
+      c.save(); c.clip();
+      c.strokeStyle=col; c.lineWidth=2*margin*k; c.lineJoin='round';
+      c.stroke();
+      c.restore();
+    });
+  });
+}
 // inject per-fish body undulation into a MeshStandardMaterial (shared program, per-material uniforms)
 function addUndulation(mat,len){
   const uni={uPhase:{value:0},uAmp:{value:0},uLen:{value:len}};
@@ -721,12 +756,20 @@ function addUndulation(mat,len){
   return mat;
 }
 
-function fishGeo(key,len,h,w){
-  return geo('fish'+key,()=>{
+// coarse sample of a body profile, used as part of its cache key so that two callers
+// asking for the same silhouette share one geometry
+function profileKey(f){
+  let s='';
+  for(let i=0;i<9;i++)s+=f(i/8).toFixed(3)+',';
+  return s;
+}
+function fishGeo(key,len,h,w,profile){
+  return geo('fish'+key+(profile?':'+profileKey(profile):''),()=>{
     const pts=[],N=26;
     for(let i=0;i<=N;i++){
       const t=i/N;
       let r=w*(0.12+0.88*Math.sin(Math.PI*Math.pow(t,0.9)))*(1-0.42*t*t);
+      if(profile)r*=profile(t);
       pts.push(new THREE.Vector2(Math.max(r,0.004),t*len));
     }
     const g=new THREE.LatheGeometry(pts,28);
@@ -734,66 +777,208 @@ function fishGeo(key,len,h,w){
     return g;
   });
 }
-function tailGeo(len){
-  return geo('tail'+len,()=>{
+// Caudal outlines. 'forked' is the original, untouched. Every shape starts at the same
+// root (x=0.06*len) so the fin stays buried in the peduncle however it is drawn.
+function tailGeo(len,shape){
+  const sh=(shape==='rounded'||shape==='truncate')?shape:'forked';
+  const key='tail'+len+(sh==='forked'?'':':'+sh);
+  return geo(key,()=>{
     const s=new THREE.Shape();
     s.moveTo(0.06*len,0);
-    s.quadraticCurveTo(-0.10*len,0.30*len,-0.42*len,0.42*len);
-    s.quadraticCurveTo(-0.30*len,0.14*len,-0.26*len,0);
-    s.quadraticCurveTo(-0.30*len,-0.14*len,-0.42*len,-0.42*len);
-    s.quadraticCurveTo(-0.10*len,-0.30*len,0.06*len,0);
+    if(sh==='rounded'){
+      s.quadraticCurveTo(-0.08*len,0.32*len,-0.30*len,0.40*len);
+      s.quadraticCurveTo(-0.48*len,0.26*len,-0.48*len,0);
+      s.quadraticCurveTo(-0.48*len,-0.26*len,-0.30*len,-0.40*len);
+      s.quadraticCurveTo(-0.08*len,-0.32*len,0.06*len,0);
+    }else if(sh==='truncate'){
+      s.quadraticCurveTo(-0.06*len,0.28*len,-0.22*len,0.38*len);
+      s.lineTo(-0.42*len,0.34*len);
+      s.lineTo(-0.42*len,-0.34*len);
+      s.lineTo(-0.22*len,-0.38*len);
+      s.quadraticCurveTo(-0.06*len,-0.28*len,0.06*len,0);
+    }else{
+      s.quadraticCurveTo(-0.10*len,0.30*len,-0.42*len,0.42*len);
+      s.quadraticCurveTo(-0.30*len,0.14*len,-0.26*len,0);
+      s.quadraticCurveTo(-0.30*len,-0.14*len,-0.42*len,-0.42*len);
+      s.quadraticCurveTo(-0.10*len,-0.30*len,0.06*len,0);
+    }
     const g=new THREE.ShapeGeometry(s,12); g.rotateY(-Math.PI/2);
     // concave trailing edge: tips curl forward, center lags (classic caudal cupping)
+    finOutline(g,key,s,12);
     return curveFinZ(normUV(g),y=>0.10*len*Math.pow(y/(0.42*len),2));
   });
 }
-function dorsalGeo(len){
-  return geo('dors'+len,()=>{
+// Dorsal outlines. The base sits on the back at y=0 and is buried in the body, exactly
+// as the original is; 'swept' at hm=1 reproduces it point for point.
+function dorsalGeo(len,shape,hm){
+  const sh=(shape==='rounded'||shape==='sail')?shape:'swept';
+  const k=(hm===undefined||!(hm>0))?1:hm;
+  const key='dors'+len+(sh==='swept'&&k===1?'':':'+sh+(k===1?'':':'+k));
+  return geo(key,()=>{
     const s=new THREE.Shape();
-    s.moveTo(0.28*len,0);
-    s.quadraticCurveTo(0.05*len,0.42*len,-0.34*len,0.04*len);
+    let nh;
+    if(sh==='rounded'){
+      nh=0.30;
+      s.moveTo(0.26*len,0);
+      s.quadraticCurveTo(0.12*len,nh*len*k,-0.06*len,(nh-0.02)*len*k);
+      // the rear tip tucks below the base line so it stays buried in the back rather than
+      // floating above it on a deep-bodied fish
+      s.quadraticCurveTo(-0.26*len,(nh-0.04)*len*k,-0.36*len,-0.07*len*k);
+    }else if(sh==='sail'){
+      nh=0.55;
+      s.moveTo(0.22*len,0);
+      s.quadraticCurveTo(0.00*len,nh*len*k,-0.22*len,(nh-0.05)*len*k);
+      s.quadraticCurveTo(-0.42*len,(nh-0.25)*len*k,-0.46*len,0.03*len*k);
+    }else{
+      nh=0.42;
+      s.moveTo(0.28*len,0);
+      s.quadraticCurveTo(0.05*len,nh*len*k,-0.34*len,0.04*len*k);
+    }
     s.closePath();
     const g=new THREE.ShapeGeometry(s,12); g.rotateY(-Math.PI/2);
+    finOutline(g,key,s,12);
     // trailing edge sweeps back toward the tail
-    return curveFinZ(normUV(g),y=>-0.12*len*Math.pow(Math.max(y,0)/(0.42*len),2));
+    return curveFinZ(normUV(g),y=>-0.12*len*Math.pow(Math.max(y,0)/(nh*len*k),2));
   });
 }
-function pectGeo(len){
-  return geo('pect'+len,()=>{
+// Pectoral outlines. 'swept' is the original; 'rounded' is a broader, rounder blade.
+function pectGeo(len,shape){
+  const sh=(shape==='rounded')?'rounded':'swept';
+  const key='pect'+len+(sh==='swept'?'':':'+sh);
+  return geo(key,()=>{
     const s=new THREE.Shape();
-    s.moveTo(0,0);
-    s.quadraticCurveTo(-0.22*len,0.15*len,-0.34*len,0.02*len);
-    s.quadraticCurveTo(-0.24*len,-0.08*len,0,0);
+    if(sh==='rounded'){
+      s.moveTo(0,0);
+      s.quadraticCurveTo(-0.20*len,0.20*len,-0.34*len,0.10*len);
+      s.quadraticCurveTo(-0.43*len,0.00*len,-0.30*len,-0.12*len);
+      s.quadraticCurveTo(-0.14*len,-0.16*len,0,0);
+    }else{
+      s.moveTo(0,0);
+      s.quadraticCurveTo(-0.22*len,0.15*len,-0.34*len,0.02*len);
+      s.quadraticCurveTo(-0.24*len,-0.08*len,0,0);
+    }
     const g=new THREE.ShapeGeometry(s,8); g.rotateY(-Math.PI/2);
+    finOutline(g,key,s,8);
     return curveFinX(normUV(g),0.05*len);
   });
 }
+// Anal fin: a ventral mirror of the dorsal, rooted on the belly at y=0 and hanging down.
+// The drop is measured off the body depth h, not len: the belly sits ~0.91h below the
+// axis, so a len-sized fin would stay buried inside a deep-bodied fish and never show.
+function analGeo(len,h){
+  return geo('anal'+len+'_'+h,()=>{
+    const d=0.52*h, s=new THREE.Shape();
+    s.moveTo(0.20*len,0);
+    s.quadraticCurveTo(0.04*len,-2*d,-0.26*len,-0.06*h);
+    s.closePath();
+    const g=new THREE.ShapeGeometry(s,10); g.rotateY(-Math.PI/2);
+    finOutline(g,'anal'+len+'_'+h,s,10);
+    // trailing edge sweeps back toward the tail, as the dorsal's does
+    return curveFinZ(normUV(g),y=>-0.10*len*Math.pow(Math.max(-y,0)/d,2));
+  });
+}
+// Pelvic pair: small fins low on the belly, just behind the pectorals. Also sized off h,
+// and set inboard of the body's widest point so the tip clears the belly instead of hiding.
+function pelvicGeo(len,h){
+  return geo('pelv'+len+'_'+h,()=>{
+    const d=0.45*h, s=new THREE.Shape();
+    s.moveTo(0,0);
+    s.quadraticCurveTo(-0.10*len,-0.9*d,-0.26*len,-d);
+    s.quadraticCurveTo(-0.14*len,-0.25*d,-0.02*len,0.02*h);
+    s.closePath();
+    const g=new THREE.ShapeGeometry(s,8); g.rotateY(-Math.PI/2);
+    finOutline(g,'pelv'+len+'_'+h,s,8);
+    return curveFinZ(normUV(g),y=>-0.03*len*Math.pow(Math.max(-y,0)/d,2));
+  });
+}
+// Optional species shaping. Everything below the first block is opt-in: with none of
+// tailShape/dorsalShape/dorsalH/anal/pelvic/finTex/tailColor/tailTex/profile set, the
+// geometry, materials and cache keys are exactly what they were before.
+//   profile     t(0=tail..1=head) -> multiplier on the body radius
+//   tailShape   'forked' (default) | 'rounded' | 'truncate'
+//   dorsalShape 'swept' (default) | 'rounded' | 'sail'
+//   dorsalH     multiplier on the dorsal's height (default 1)
+//   anal,pelvic add the ventral fins
+//   finTex      texture for every fin; tailColor/tailTex override the caudal alone
+//   pectShape   'swept' (default) | 'rounded'
+//   finEdge     world-unit width of a thin dark margin drawn along every fin's outline;
+//               finEdgeColor sets its colour (default near-black). Each outlined fin then
+//               needs a material of its own, since the margin lives in that fin's texture.
 function makeFishModel(o){
   const g=new THREE.Group();
   const bodyMat=stdMat({map:o.tex,roughness:0.5,metalness:0.08,bumpMap:scaleBump(),bumpScale:0.25,emissive:0x4a6ea8,emissiveIntensity:0});
   nightGlow.push({mat:bodyMat,max:0.26});
   addUndulation(bodyMat,o.len);
-  const body=new THREE.Mesh(fishGeo(o.key,o.len,o.h,o.w),bodyMat);
+  const body=new THREE.Mesh(fishGeo(o.key,o.len,o.h,o.w,o.profile),bodyMat);
   body.castShadow=true; g.add(body);
-  const finMat=stdMat({color:o.finColor!==undefined?o.finColor:0xdddddd,map:finRays(),roughness:0.62,side:THREE.DoubleSide,transparent:true,opacity:0.92,emissive:0x4a6ea8,emissiveIntensity:0});
-  nightGlow.push({mat:finMat,max:0.12});
-  const tail=new THREE.Mesh(tailGeo(o.len),finMat);
+  const finColor=o.finColor!==undefined?o.finColor:0xdddddd;
+  const finBase={roughness:0.62,side:THREE.DoubleSide,transparent:true,opacity:0.92,
+    emissive:0x4a6ea8,emissiveIntensity:0};
+  // With no finEdge every fin shares one material, exactly as before, and that shared
+  // material is the only fin material registered for glow. With finEdge each outlined fin
+  // gets its own (cached per geometry), so an unused shared material is never created —
+  // an unattached one would sit in nightGlow forever, since removeCreature only finds
+  // materials by traversing the group.
+  const sharedFin=o.finEdge?null:stdMat(Object.assign({color:finColor,map:o.finTex||finRays()},finBase));
+  if(sharedFin)nightGlow.push({mat:sharedFin,max:0.12});
+  const edgeCol=o.finEdgeColor!==undefined?o.finEdgeColor:'#141414';
+  const edgeMats=new Map();
+  function finMatFor(fg){
+    if(!o.finEdge)return sharedFin;
+    let m=edgeMats.get(fg);
+    if(!m){
+      m=stdMat(Object.assign({color:finColor,map:finEdgeTex(fg,o.finEdge,edgeCol)},finBase));
+      edgeMats.set(fg,m);
+      nightGlow.push({mat:m,max:0.12});
+    }
+    return m;
+  }
+  const tailG=tailGeo(o.len,o.tailShape);
+  const dorsG=dorsalGeo(o.len,o.dorsalShape,o.dorsalH);
+  const pg=pectGeo(o.len,o.pectShape);
+  // The caudal only gets its own material when it is asked to differ; otherwise it shares
+  // the fin material. Per instance either way, so removeCreature's traverse drops it from
+  // nightGlow like any other glow material.
+  let tailMat;
+  if(o.tailColor!==undefined||o.tailTex!==undefined){
+    tailMat=stdMat(Object.assign({color:o.tailColor!==undefined?o.tailColor:finColor,
+      map:o.tailTex||(o.finEdge?finEdgeTex(tailG,o.finEdge,edgeCol):o.finTex||finRays())},finBase));
+    nightGlow.push({mat:tailMat,max:0.12});
+  }else{
+    tailMat=finMatFor(tailG);
+  }
+  const tail=new THREE.Mesh(tailG,tailMat);
   tail.position.z=-o.len*0.42; g.add(tail);
-  const dors=new THREE.Mesh(dorsalGeo(o.len),finMat);
+  const dors=new THREE.Mesh(dorsG,finMatFor(dorsG));
   dors.position.y=o.h*0.5; g.add(dors);
-  const pg=pectGeo(o.len);
-  const pecL=new THREE.Mesh(pg,finMat), pecR=new THREE.Mesh(pg,finMat);
+  const pMat=finMatFor(pg);
+  const pecL=new THREE.Mesh(pg,pMat), pecR=new THREE.Mesh(pg,pMat);
   pecL.position.set(o.w*0.75,0,o.len*0.12);
   pecR.position.set(-o.w*0.75,0,o.len*0.12);
   pecL.rotation.y=-0.7; pecR.rotation.y=0.7;
   g.add(pecL,pecR);
+  const parts={body,tail,dors,pecL,pecR};
+  if(o.anal){
+    const ag=analGeo(o.len,o.h);
+    const an=new THREE.Mesh(ag,finMatFor(ag));
+    an.position.y=-o.h*0.5; g.add(an); parts.anal=an;
+  }
+  if(o.pelvic){
+    const vg=pelvicGeo(o.len,o.h);
+    const vMat=finMatFor(vg);
+    const pelvL=new THREE.Mesh(vg,vMat), pelvR=new THREE.Mesh(vg,vMat);
+    pelvL.position.set(o.w*0.55,-o.h*0.35,o.len*0.18);
+    pelvR.position.set(-o.w*0.55,-o.h*0.35,o.len*0.18);
+    pelvL.rotation.y=-0.5; pelvR.rotation.y=0.5;
+    g.add(pelvL,pelvR); parts.pelvL=pelvL; parts.pelvR=pelvR;
+  }
   const es=o.len*0.06;
   const eL=new THREE.Mesh(fishEyeGeo(1),EYE_FISH_MAT), eR=new THREE.Mesh(fishEyeGeo(-1),EYE_FISH_MAT);
   eL.scale.setScalar(es); eR.scale.setScalar(es);
   eL.position.set(o.w*0.6,o.h*0.18,o.len*0.3);
   eR.position.set(-o.w*0.6,o.h*0.18,o.len*0.3);
   g.add(eL,eR);
-  return {group:g,parts:{body,tail,dors,pecL,pecR},mat:bodyMat};
+  return {group:g,parts,mat:bodyMat};
 }
 
 // ---------- world state & registries ----------
@@ -1008,10 +1193,35 @@ function updateCreatures(dt){
 // ---------- creature textures ----------
 const TEX={};
 function tex(key,make){ return TEX[key]||(TEX[key]=make()); }
-const clownTex=()=>tex('clown',()=>bandsTex('#ff7a1a',[
-  [0.09,0.14,'#181818'],[0.14,0.25,'#f5f2ea'],[0.25,0.30,'#181818'],
-  [0.45,0.49,'#181818'],[0.49,0.61,'#f5f2ea'],[0.61,0.65,'#181818'],
-  [0.83,0.87,'#181818'],[0.87,0.94,'#f5f2ea'],[0.94,0.97,'#181818']]));
+// Clownfish: three white bands with crisp black margins. A band's centreline is a function
+// of u, which wraps the girth (0 belly, 0.25 +X flank, 0.5 spine, 0.75 -X flank), and it
+// bows head-ward at the flanks while sweeping back over the spine and belly. cos(4*pi*u)
+// is periodic in u, so the pattern is seamless where u wraps, and it takes the same value
+// at u and 1-u, so both sides of the fish match exactly. The middle band bows most.
+const clownTex=()=>tex('clown',()=>canvasTex(96,192,(g,w,h)=>{
+  g.fillStyle='#ff7a1a'; g.fillRect(0,0,w,h);
+  // [centre v, half width, head-ward bow]
+  const B=[[0.19,0.048,0.018],[0.56,0.060,0.052],[0.82,0.048,0.024]];
+  const edge=0.016;
+  const band=(i,hw,col)=>{
+    const c=B[i][0], amp=B[i][2];
+    g.fillStyle=col;
+    g.beginPath();
+    for(let x=0;x<=w;x++){
+      const v=c-amp*Math.cos(4*Math.PI*x/w)+hw;
+      if(x)g.lineTo(x,(1-v)*h); else g.moveTo(x,(1-v)*h);
+    }
+    for(let x=w;x>=0;x--){
+      const v=c-amp*Math.cos(4*Math.PI*x/w)-hw;
+      g.lineTo(x,(1-v)*h);
+    }
+    g.closePath(); g.fill();
+  };
+  // black first and wider, white laid on top: the black survives as an even margin on
+  // both sides of every band, which is what makes the edges read as crisp
+  for(let i=0;i<3;i++)band(i,B[i][1]+edge,'#171717');
+  for(let i=0;i<3;i++)band(i,B[i][1],'#f7f4ec');
+}));
 const tangTex=()=>tex('tang',()=>canvasTex(64,128,(g,w,h)=>{
   g.fillStyle='#2450e8';g.fillRect(0,0,w,h);
   g.fillStyle='#ffd23e';g.fillRect(0,0.88*h,w,0.12*h);
@@ -1045,11 +1255,19 @@ const lionTex=()=>tex('lion',()=>{
 });
 
 // ---------- fish registry ----------
+// Stubby through the shoulders with a blunt face. The stubbiness comes from the profile
+// rather than from h, so the body stays a little deeper than the species' original without
+// turning into a disc. The face boost only starts past t=0.80, so the body at the eye
+// station (t=0.75) keeps its half-width and the eyes still protrude.
+const CLOWN_PROFILE=t=>1+0.15*Math.sin(Math.PI*clamp((t-0.05)/0.80,0,1))
+                          +2.2*Math.pow(Math.max(0,(t-0.80)/0.20),2);
 REG.clownfish={kind:'creature',name:'Clownfish',eat:'day',max:6,
   fact:'Anemone fish live among stinging tentacles, coated in a protective mucus layer.',
   build(){
-    const m=makeFishModel({key:'clown',len:1.0,h:0.5,w:0.16,tex:clownTex(),finColor:0xff8a3a});
-    return m;
+    return makeFishModel({key:'clown',len:1.0,h:0.5,w:0.16,tex:clownTex(),
+      finColor:0xff8a3a,profile:CLOWN_PROFILE,
+      tailShape:'rounded',dorsalShape:'rounded',dorsalH:1.25,pectShape:'rounded',
+      finEdge:0.03});
   },
   behave(c,dt){
     if(c.eating){chaseFood(c,3.2,dt);return;}
@@ -1067,8 +1285,22 @@ REG.clownfish={kind:'creature',name:'Clownfish',eat:'day',max:6,
       const h=home.group.position;
       c.orb=(c.orb||rand(0,6))+dt*2.3;
       const r=1.5+0.5*Math.sin(c.t*0.7);
-      const dart=1+2.4*Math.max(0,Math.sin(c.t*1.3+2));
-      steer(c,h.x+Math.cos(c.orb)*r,1.7+0.6*Math.sin(c.t*0.9),h.z+Math.sin(c.orb)*r,2.3*dart,dt,3);
+      const dp=Math.max(0,Math.sin(c.t*1.3+2));
+      steer(c,h.x+Math.cos(c.orb)*r,1.7+0.6*Math.sin(c.t*0.9),h.z+Math.sin(c.orb)*r,
+        2.3*(1+2.4*dp),dt,3);
+      // Quick side-to-side wiggle while darting. Both halves are added to the velocity,
+      // never to the position, so integrate() stays the only thing that moves the fish and
+      // the next steer() lerps the velocity back onto the aim line — the weave cannot
+      // accumulate into a drift. The tail beat and the body's undulation both scale off
+      // tailAmp, so raising it whips the whole fish side to side faster and wider.
+      if(dp>0.02){
+        const vx=c.vel.x,vz=c.vel.z,hl=Math.sqrt(vx*vx+vz*vz);
+        if(hl>0.15){
+          const a=4.5*dp*Math.sin(c.t*7.4+c.t0)*dt;
+          c.vel.x+=(-vz/hl)*a; c.vel.z+=(vx/hl)*a;
+        }
+      }
+      c.tailAmp=1+0.55*dp;
       c.label='Darting around anemone';
     }else{
       wander(c,2.2,dt,1.5,8);
